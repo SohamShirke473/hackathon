@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+api/node_modules/
+web/node_modules/
+# Single root lockfile is tracked; nested ones are build artifacts
+api/package-lock.json
+web/package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Builds
+dist/
+dist-ssr/
+build/
+
+# Env (never commit secrets)
+.env
+.env*.local
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Drizzle (generated SQL is tracked; local studio cache is not)
+.drizzle/
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.sw?
