@@ -9,8 +9,3 @@ export const queryClient = new QueryClient({
     },
   },
 });
-
-export const todoKeys = {
-  all: ["todos"] as const,
-  list: (completed?: boolean) => ["todos", "list", completed ?? "all"] as const,
-};

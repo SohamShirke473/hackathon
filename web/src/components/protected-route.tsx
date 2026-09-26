@@ -35,7 +35,7 @@ export function ProtectedRoute() {
         </div>
         <h2 className="text-xl font-semibold tracking-tight mb-2">Sign in required</h2>
         <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
-          You need to be logged in to view and manage your todos. All todos are securely linked to your account.
+          Sign in to open your building approval roadmap and keep track of your progress.
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <SignInButton mode="modal">
