@@ -300,21 +300,24 @@ export async function researchWorkflow(
           };
         } else output = validation.error;
       } else if (call.name === "searchSites") {
-        searchCount++;
-        if (searchCount > 3)
+        const input = z
+          .object({
+            query: z.string().min(3).max(500),
+            scope: z.enum(["curated", "discover"]),
+            siteIds: z.array(z.string()).max(13),
+          })
+          .parse(call.input);
+        const unknownIds = input.siteIds.filter((id) => !sites.some((s) => s.slug === id));
+        // Let the model correct a bad site ID instead of failing the whole run; it isn't counted as a search.
+        if (unknownIds.length)
+          output = {
+            error: `Unknown siteIds: ${unknownIds.join(", ")}. Use only these IDs: ${sites.map((s) => s.slug).join(", ")}.`,
+          };
+        else if (++searchCount > 3)
           output = {
             error: "Search budget exhausted. Use existing sources or report insufficient evidence.",
           };
         else {
-          const input = z
-            .object({
-              query: z.string().min(3).max(500),
-              scope: z.enum(["curated", "discover"]),
-              siteIds: z.array(z.string()).max(13),
-            })
-            .parse(call.input);
-          if (input.siteIds.some((id) => !sites.some((s) => s.slug === id)))
-            throw new CivicError(400, "VALIDATION_ERROR", "Unknown curated site ID");
           const domains =
             input.scope === "curated"
               ? sites
@@ -335,11 +338,14 @@ export async function researchWorkflow(
       } else if (call.name === "extractContent") {
         const input = z.object({ urls: z.array(z.string().url()).min(1).max(2) }).parse(call.input);
         const fresh = input.urls.filter((url) => !seen.has(new URL(url).href));
-        if (extractionCount + fresh.length > 6) output = { error: "Extraction budget exhausted." };
+        const notAllowed = fresh.filter((url) => !allowed.has(new URL(url).href));
+        // Still never fetched; the model is told to use search results instead of failing the run.
+        if (notAllowed.length)
+          output = {
+            error: `Only URLs returned by searchSites or listed in the source registry can be extracted. Not allowed: ${notAllowed.join(", ")}`,
+          };
+        else if (extractionCount + fresh.length > 6) output = { error: "Extraction budget exhausted." };
         else {
-          for (const url of fresh)
-            if (!allowed.has(new URL(url).href))
-              throw new CivicError(400, "UNSAFE_URL", "Only discovered or curated URLs can be extracted");
           extractionCount += fresh.length;
           fresh.forEach((url) => seen.add(new URL(url).href));
           await stage(`extracting-${turn}-${index}`, "extracting");

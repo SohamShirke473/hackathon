@@ -1,10 +1,11 @@
-import { createBrowserRouter } from "react-router";
+import { Navigate, createBrowserRouter } from "react-router";
 import { ProtectedRoute } from "./components/protected-route.tsx";
 import { RootLayout } from "./routes/root.tsx";
 import { SignInRoute } from "./routes/sign-in.tsx";
 import { SignUpRoute } from "./routes/sign-up.tsx";
 import { HomePage } from "./routes/home-page.tsx";
-import { RoadmapPage } from "./routes/roadmap-page.tsx";
+import { PlansPage } from "./routes/plans-page.tsx";
+import { PlanPage } from "./routes/plan-page.tsx";
 
 export const router = createBrowserRouter([
   {
@@ -13,8 +14,13 @@ export const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       {
         element: <ProtectedRoute />,
-        children: [{ path: "roadmap", element: <RoadmapPage /> }],
+        children: [
+          { path: "plans", element: <PlansPage /> },
+          { path: "plans/:planId", element: <PlanPage /> },
+        ],
       },
+      // Old link from before the rename.
+      { path: "roadmap", element: <Navigate to="/plans" replace /> },
       { path: "sign-in/*", element: <SignInRoute /> },
       { path: "sign-up/*", element: <SignUpRoute /> },
     ],

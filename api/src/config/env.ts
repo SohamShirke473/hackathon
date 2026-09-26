@@ -14,6 +14,12 @@ const envSchema = z
     CLERK_AUTHORIZED_PARTIES: z.string().optional(),
     NIM_API_KEY: z.string().optional(),
     NIM_MODEL: z.string().default("z-ai/glm-5.3-flash"),
+    // Vercel AI Gateway. Takes priority over Groq and NIM when set.
+    AI_GATEWAY_API_KEY: z.string().optional(),
+    AI_GATEWAY_MODEL: z.string().default("openai/gpt-oss-120b"),
+    // Groq (OpenAI-compatible). Used instead of NIM when GROQ_API_KEY is set.
+    GROQ_API_KEY: z.string().optional(),
+    GROQ_MODEL: z.string().default("openai/gpt-oss-120b"),
     EXA_API_KEY: z.string().optional(),
     FIRECRAWL_API_KEY: z.string().optional(),
     RESEARCH_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(120000),

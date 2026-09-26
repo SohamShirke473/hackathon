@@ -31,10 +31,18 @@ function expanded(value: unknown): unknown {
 const graphSchema = jsonSchema<Graph>(
   expanded(schemas.$defs.Graph) as Parameters<typeof jsonSchema<Graph>>[0],
 );
-const questions = jsonSchema<Question[]>({
-  type: "array",
-  items: expanded(schemas.$defs.Question),
-} as Parameters<typeof jsonSchema<Question[]>>[0]);
+type Clarification = { message: string; questions: Question[] };
+// Entirely JSON Schema: nesting an AI SDK jsonSchema() inside z.object() crashes
+// zod's JSON-schema conversion for every model call. The worker re-validates input.
+const clarification = jsonSchema<Clarification>({
+  type: "object",
+  properties: {
+    message: { type: "string", minLength: 1 },
+    questions: { type: "array", minItems: 1, maxItems: 5, items: expanded(schemas.$defs.Question) },
+  },
+  required: ["message", "questions"],
+  additionalProperties: false,
+} as Parameters<typeof jsonSchema<Clarification>>[0]);
 export const researchTools = {
   searchSites: tool({
     description:
@@ -53,7 +61,7 @@ export const researchTools = {
   requestClarification: tool({
     description:
       "End this run with necessary contextual questions. Do not ask for sensitive identifiers. The user must explicitly save answers before another run.",
-    inputSchema: z.object({ message: z.string().min(1), questions }),
+    inputSchema: clarification,
   }),
   submitRoadmap: tool({
     description:
@@ -90,6 +98,18 @@ Use exact excerpts from extracted content. Cite only returned source IDs and ver
 AND groups require every item; OR groups allow alternatives. Edges point prerequisite to dependent. Parallel actions need explicit source support. Do not use a missing edge to infer independence. Do not invent extra branches or representative authority. Use supported step/requirement nodes and stable IDs.
 For a roadmap use schemaVersion 2, contractVersion 0.2-draft, dataMode research, procedure.status research, reviewStatus unreviewed, reviewedAt null. Include RESEARCH_NOT_REVIEWED in evaluation.warnings. Include INCOMPLETE_SOURCE warnings for cited partial sources. All fields must follow the tool schema. The server recomputes evaluation and copies explicit personal state; never infer document availability, answers or completion from prose.
 Keep user context separate from civic facts. Preserve uncertainties and tell users these are researched source-based instructions, not official verification. For ask intent answer from the saved graph/excerpts and never modify it. For simplify preserve wording meaning; do not add requirements. Do not implement trap detection, cost calculators, voice, what-if, rejection explanations, document recognition or knowledge-graph tools.`;
+/**
+ * Drop earlier reasoning parts before resending history. OpenAI-compatible
+ * providers serialize them as `reasoning_content`, which Groq rejects on input;
+ * the workflow never relies on past reasoning.
+ */
+function withoutReasoning(messages: ModelMessage[]): ModelMessage[] {
+  return messages.map((m) =>
+    m.role === "assistant" && Array.isArray(m.content)
+      ? { ...m, content: m.content.filter((part) => part.type !== "reasoning") }
+      : m,
+  );
+}
 export class AiSdkDriver implements ModelDriver {
   async decide(
     messages: ModelMessage[],
@@ -108,7 +128,7 @@ export class AiSdkDriver implements ModelDriver {
       maxRetries: 1,
       maxOutputTokens: 10000,
     });
-    const result = await agent.generate({ messages, abortSignal: signal });
+    const result = await agent.generate({ messages: withoutReasoning(messages), abortSignal: signal });
     return {
       calls: result.toolCalls.map((c) => ({ id: c.toolCallId, name: c.toolName, input: c.input })),
       messages: result.responseMessages,
