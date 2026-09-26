@@ -1,0 +1,80 @@
+[
+  {
+    "slug": "bmc-mcgm",
+    "url": "https://portal.mcgm.gov.in/irj/portal/anonymous/qlCombBussApp?guest_user=marathi",
+    "authority": "official",
+    "description": "Find applicable process charts, checklists, circulars, fees, and application destinations"
+  },
+  {
+    "slug": "nsws",
+    "url": "https://www.nsws.gov.in/faqs",
+    "authority": "official",
+    "description": "Identify relevant approvals and departments; follow through to the responsible authority"
+  },
+  {
+    "slug": "aaple-sarkar",
+    "url": "https://aaplesarkar.mahaonline.gov.in/en/CommonForm/ViewAllServices",
+    "authority": "official",
+    "description": "Find service-specific authorities, timelines, and service pages"
+  },
+  {
+    "slug": "maharashtra-government-resolutions",
+    "url": "https://gr.maharashtra.gov.in/1145/Government-Resolutions",
+    "authority": "official",
+    "description": "Find original resolutions for rule changes or conflicts; retain document/effective dates when available"
+  },
+  {
+    "slug": "national-government-services-portal",
+    "url": "https://services.india.gov.in/service/state_services?ln=en&sd_id=2374",
+    "authority": "official",
+    "description": "Locate service destinations; preserve the supplied URL and observed redirect separately"
+  },
+  {
+    "slug": "maharashtra-directorate-of-municipal-administration",
+    "url": "https://mahadma.maharashtra.gov.in/en/faq/",
+    "authority": "official",
+    "description": "Municipal FAQ and service discovery; verify the relevant local body rather than assuming it applies to BMC"
+  },
+  {
+    "slug": "indiafilings",
+    "url": "https://www.indiafilings.com/learn/domicile-certificate-maharashtra",
+    "authority": "secondary",
+    "description": "Candidate procedure steps to verify against official sources"
+  },
+  {
+    "slug": "bankbazaar",
+    "url": "https://www.bankbazaar.com/govt-utility/domicile-certificate.html",
+    "authority": "secondary",
+    "description": "Terminology and portal discovery; separate generic and local guidance"
+  },
+  {
+    "slug": "nyaaya",
+    "url": "https://nyaaya.org/resources/",
+    "authority": "secondary",
+    "description": "Plain-language context and applicable resources"
+  },
+  {
+    "slug": "wikiprocedure",
+    "url": "https://www.wikiprocedure.com/index.php/Maharashtra_-_Apply_for_Trade_License",
+    "authority": "secondary",
+    "description": "Candidate procedure/document/office fields for verification"
+  },
+  {
+    "slug": "caclubindia",
+    "url": "https://www.caclubindia.com/experts/shop-act-licence-2589129.asp",
+    "authority": "community",
+    "description": "Questions and terminology; the user identifies this as a 2017 discussion, not current instructions"
+  },
+  {
+    "slug": "deloitte-regulatory-alert-pdf",
+    "url": "https://www.deloitte.com/content/dam/assets-zone1/in/en/docs/services/tax/2025/tax-alerts/in-ges-tax-maharashtra-amends-threshold-and-working-hour-norms.pdf",
+    "authority": "secondary",
+    "description": "Detect potential changes and locate their original legal instruments; use as a PDF extraction fixture"
+  },
+  {
+    "slug": "parivesh",
+    "url": "https://parivesh.nic.in/kya/#/",
+    "authority": "official",
+    "description": "Environmental approval guidance discovery; do not automate interactive KYA."
+  }
+]

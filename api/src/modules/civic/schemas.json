@@ -1,0 +1,3504 @@
+{
+  "$id": "https://civic.local/schema",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Error": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": ["message"],
+      "additionalProperties": false
+    },
+    "RunError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": ["code", "message", "retryable"],
+      "additionalProperties": false
+    },
+    "Progress": {
+      "type": "object",
+      "properties": {
+        "sourcesDiscovered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sourcesExtracted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sourcesFailed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["sourcesDiscovered", "sourcesExtracted", "sourcesFailed"],
+      "additionalProperties": false
+    },
+    "Pagination": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["limit", "nextCursor"],
+      "additionalProperties": false
+    },
+    "Excerpt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["id", "text", "section", "page"],
+      "additionalProperties": false
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "finalUrl": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "siteId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "enum": ["curated", "discovered", "user"]
+        },
+        "authority": {
+          "type": "string",
+          "enum": ["official", "secondary", "community", "unclassified"]
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["firecrawl"]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Content extraction provider. Exa discovers URLs; it is not the extractor in this phase."
+        },
+        "extractionStatus": {
+          "type": "string",
+          "enum": ["success", "partial", "failed"]
+        },
+        "retrievedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publishedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "crawlTime": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "pagesParsed": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "totalPages": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ocrUsed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "excerpts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Excerpt"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": ["code", "message"],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "url",
+        "finalUrl",
+        "siteId",
+        "origin",
+        "authority",
+        "provider",
+        "extractionStatus",
+        "retrievedAt",
+        "publishedAt",
+        "crawlTime",
+        "partial",
+        "pagesParsed",
+        "totalPages",
+        "ocrUsed",
+        "excerpts",
+        "warnings",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "EvidenceSource": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/Source"
+        },
+        {
+          "properties": {
+            "extractionStatus": {
+              "type": "string",
+              "enum": ["success", "partial"]
+            }
+          }
+        }
+      ],
+      "description": "Only successful or partial extraction snapshots can support graph citations. Failed attempt IDs are never evidence IDs."
+    },
+    "Node": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/StepNode"
+        },
+        {
+          "$ref": "#/$defs/RequirementNode"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind",
+        "mapping": {
+          "step": "#/$defs/StepNode",
+          "requirement": "#/$defs/RequirementNode"
+        }
+      }
+    },
+    "Edge": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceNodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetStepId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requirementGroupId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "sourceNodeId", "targetStepId", "requirementGroupId", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "Graph": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "const": 2
+        },
+        "contractVersion": {
+          "type": "string",
+          "const": "0.2-draft"
+        },
+        "dataMode": {
+          "type": "string",
+          "enum": ["research", "synthetic", "unavailable"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "procedure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Procedure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/PersonalState"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Question"
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "maxItems": 100
+        },
+        "requirementGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RequirementGroup"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "maxItems": 200
+        },
+        "parallelGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParallelGroup"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          }
+        },
+        "evaluation": {
+          "$ref": "#/$defs/Evaluation"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "contractVersion",
+        "dataMode",
+        "title",
+        "procedure",
+        "state",
+        "questions",
+        "conditions",
+        "nodes",
+        "requirementGroups",
+        "edges",
+        "parallelGroups",
+        "evidence",
+        "evaluation"
+      ],
+      "additionalProperties": false,
+      "description": "Read-only JSON roadmap saved in PostgreSQL. research means AI-synthesized from extracted sources and not human-reviewed; synthetic is development-only; unavailable is an empty draft. No knowledge-graph service is required. Validate unique/reference-valid IDs, acyclic edges, group membership, exact source versions/jurisdiction, supported citations and conditional unknowns beyond schema shape. Every research snapshot includes RESEARCH_NOT_REVIEWED in evaluation.warnings. Preserve unreviewed reviewStatus and null reviewedAt; source matching or JSON validation never becomes human review. Readiness describes this researched snapshot, not official eligibility/approval.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "dataMode": {
+                "const": "unavailable"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "procedure": {
+                "type": "null"
+              },
+              "nodes": {
+                "maxItems": 0
+              },
+              "edges": {
+                "maxItems": 0
+              },
+              "conditions": {
+                "maxItems": 0
+              },
+              "requirementGroups": {
+                "maxItems": 0
+              },
+              "parallelGroups": {
+                "maxItems": 0
+              },
+              "evidence": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "dataMode": {
+                "const": "research"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "procedure": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/Procedure"
+                  },
+                  {
+                    "properties": {
+                      "status": {
+                        "const": "research"
+                      }
+                    }
+                  }
+                ]
+              },
+              "evaluation": {
+                "properties": {
+                  "warnings": {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": "RESEARCH_NOT_REVIEWED"
+                        }
+                      },
+                      "required": ["code"]
+                    }
+                  }
+                }
+              },
+              "evidence": {
+                "items": {
+                  "properties": {
+                    "reviewStatus": {
+                      "const": "unreviewed"
+                    },
+                    "reviewedAt": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "dataMode": {
+                "const": "synthetic"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "procedure": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/Procedure"
+                  },
+                  {
+                    "properties": {
+                      "status": {
+                        "const": "fixture"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Plan": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "originalQuery": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": ["draft", "ready"]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "graphJson": {
+          "$ref": "#/$defs/Graph"
+        },
+        "activeRunId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "procedureVersionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "jurisdictionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "originalQuery",
+        "state",
+        "revision",
+        "graphJson",
+        "activeRunId",
+        "createdAt",
+        "updatedAt",
+        "procedureVersionId",
+        "jurisdictionId"
+      ],
+      "additionalProperties": false
+    },
+    "PlanSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["draft", "ready"]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "activeRunId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "procedureVersionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "jurisdictionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "state",
+        "revision",
+        "activeRunId",
+        "createdAt",
+        "updatedAt",
+        "procedureVersionId",
+        "jurisdictionId"
+      ],
+      "additionalProperties": false
+    },
+    "PlanMutationReceipt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": ["draft", "ready"]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "state", "revision", "updatedAt"],
+      "additionalProperties": false
+    },
+    "CreatePlanInput": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "jurisdictionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "applicantRole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApplicantRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": ["title"]
+        },
+        {
+          "required": ["query"]
+        }
+      ]
+    },
+    "UpdatePlanInput": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "required": ["expectedRevision", "title"],
+      "additionalProperties": false,
+      "description": "Rename only. Reject graphJson and derived civic fields."
+    },
+    "TextPart": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "text",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["type", "text"],
+      "additionalProperties": false
+    },
+    "InputTextPart": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "text",
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        }
+      },
+      "required": ["type", "text"],
+      "additionalProperties": false
+    },
+    "UserMessageInput": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "role": {
+          "type": "string",
+          "const": "user"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InputTextPart"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        }
+      },
+      "required": ["id", "role", "parts"],
+      "additionalProperties": false
+    },
+    "ChatInput": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "intent": {
+          "type": "string",
+          "enum": ["generate", "revise", "ask"]
+        },
+        "message": {
+          "$ref": "#/$defs/UserMessageInput"
+        }
+      },
+      "required": ["requestId", "expectedRevision", "intent", "message"],
+      "additionalProperties": false,
+      "description": "AI cannot silently record personal answers, availability or completion. Explicit state operations are required. generate researches a draft; revise may refresh sources and create a new research snapshot; ask never mutates. Preserve user declarations only for unchanged stable node/question meanings."
+    },
+    "ChatAccepted": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "running", "completed", "failed", "cancelled"]
+        },
+        "statusUrl": {
+          "type": "string"
+        },
+        "eventsUrl": {
+          "type": "string"
+        },
+        "cancelUrl": {
+          "type": "string"
+        }
+      },
+      "required": ["planId", "runId", "requestId", "status", "statusUrl", "eventsUrl", "cancelUrl"],
+      "additionalProperties": false
+    },
+    "Run": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "planId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "intent": {
+          "type": "string",
+          "enum": ["generate", "revise", "ask", "simplify"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "running", "completed", "failed", "cancelled"]
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "planning",
+            "searching",
+            "extracting",
+            "resolving",
+            "evaluating",
+            "simplifying",
+            "validating",
+            "saving",
+            "done"
+          ]
+        },
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "committedRevision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "$ref": "#/$defs/Progress"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "graph_updated",
+                "answer_only",
+                "needs_clarification",
+                "unsupported",
+                "insufficient_evidence",
+                "explanation_created"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assistantMessageId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "explanationId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": ["needs_clarification", "unsupported"]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "reasonCode": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "procedureVersionId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "questions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Question"
+                  }
+                },
+                "requirementOptions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RequirementNode"
+                  }
+                }
+              },
+              "required": [
+                "status",
+                "message",
+                "reasonCode",
+                "procedureVersionId",
+                "questions",
+                "requirementOptions"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "planId",
+        "requestId",
+        "intent",
+        "status",
+        "stage",
+        "baseRevision",
+        "committedRevision",
+        "progress",
+        "outcome",
+        "assistantMessageId",
+        "error",
+        "createdAt",
+        "updatedAt",
+        "finishedAt",
+        "explanationId",
+        "resolution"
+      ],
+      "additionalProperties": false,
+      "description": "Terminal completed outcomes and fields must agree: graph_updated => committedRevision only, explanation_created => explanationId only, clarification/unsupported => matching resolution, other outcomes => all three null. queued/running have null outcome/error/finishedAt; failed has error and no committed result; cancelled has no committed result. Enforce lifecycle invariants beyond shape validation."
+    },
+    "GraphResult": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "graphJson": {
+          "$ref": "#/$defs/Graph"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          }
+        }
+      },
+      "required": ["planId", "runId", "revision", "graphJson", "warnings"],
+      "additionalProperties": false
+    },
+    "GraphPart": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "data-graph"
+        },
+        "id": {
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/GraphResult"
+        }
+      },
+      "required": ["type", "data"],
+      "additionalProperties": false
+    },
+    "UIMessage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/TextPart"
+              },
+              {
+                "$ref": "#/$defs/GraphPart"
+              },
+              {
+                "$ref": "#/$defs/ExplanationPart"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "runId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "completionState": {
+              "type": "string",
+              "enum": ["streaming", "complete", "failed", "cancelled"]
+            },
+            "sourceIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            }
+          },
+          "required": ["runId", "createdAt", "completionState", "sourceIds", "evidenceIds"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "role", "parts", "metadata"],
+      "additionalProperties": false
+    },
+    "CancelResult": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "type": "string",
+          "const": "cancelled"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["runId", "status", "finishedAt"],
+      "additionalProperties": false
+    },
+    "Health": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ok"
+        },
+        "uptime": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": ["status", "uptime"],
+      "additionalProperties": false
+    },
+    "Ready": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "ready"
+        }
+      },
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    "Deleted": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "PlanList": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanSummary"
+          }
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": ["data", "pagination"],
+      "additionalProperties": false
+    },
+    "MessageList": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UIMessage"
+          }
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": ["data", "pagination"],
+      "additionalProperties": false
+    },
+    "SourceList": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          }
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        }
+      },
+      "required": ["data", "pagination"],
+      "additionalProperties": false
+    },
+    "RunEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "snapshot"
+            },
+            "data": {
+              "$ref": "#/$defs/Run"
+            }
+          },
+          "required": ["sequence", "type", "data"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "progress"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "queued",
+                    "planning",
+                    "searching",
+                    "extracting",
+                    "resolving",
+                    "evaluating",
+                    "simplifying",
+                    "validating",
+                    "saving",
+                    "done"
+                  ]
+                },
+                "progress": {
+                  "$ref": "#/$defs/Progress"
+                }
+              },
+              "required": ["runId", "stage", "progress"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["sequence", "type", "data"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "message"
+            },
+            "data": {
+              "$ref": "#/$defs/UIMessage"
+            }
+          },
+          "required": ["sequence", "type", "data"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "graph"
+            },
+            "data": {
+              "$ref": "#/$defs/GraphResult"
+            }
+          },
+          "required": ["sequence", "type", "data"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "completed"
+            },
+            "data": {
+              "$ref": "#/$defs/Run"
+            }
+          },
+          "required": ["sequence", "type", "data"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "failed"
+            },
+            "data": {
+              "$ref": "#/$defs/Run"
+            }
+          },
+          "required": ["sequence", "type", "data"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "cancelled"
+            },
+            "data": {
+              "$ref": "#/$defs/Run"
+            }
+          },
+          "required": ["sequence", "type", "data"],
+          "additionalProperties": false
+        }
+      ],
+      "description": "JSON carried in SSE data. SSE event equals type and id equals sequence. Terminal events carry the final Run. This is an application protocol, not the AI SDK UI message wire protocol."
+    },
+    "Why": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["known", "unknown", "missing_evidence", "conflicting_evidence", "stale", "unsupported"]
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conditionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "requirementGroupIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["status", "text", "conditionIds", "requirementGroupIds", "evidenceIds", "reviewedAt"],
+      "additionalProperties": false
+    },
+    "Evidence": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claimId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claimText": {
+          "type": "string"
+        },
+        "sourceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceVersionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceTitle": {
+          "type": "string"
+        },
+        "sourceUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["official", "third_party", "community", "synthetic"]
+        },
+        "jurisdictionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "pageNumber": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fetchedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "publishedDate": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effectiveDate": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["reviewed", "unreviewed", "rejected"]
+        }
+      },
+      "required": [
+        "id",
+        "claimId",
+        "claimText",
+        "sourceId",
+        "sourceVersionId",
+        "sourceTitle",
+        "sourceUrl",
+        "sourceType",
+        "jurisdictionId",
+        "excerpt",
+        "pageNumber",
+        "section",
+        "fetchedAt",
+        "reviewedAt",
+        "publishedDate",
+        "effectiveDate",
+        "reviewStatus"
+      ],
+      "additionalProperties": false,
+      "description": "An exact extracted excerpt and source provenance supporting a claim in this saved research snapshot. sourceType classifies authority, not review. Current generation leaves reviewStatus unreviewed and reviewedAt null. Rejected, missing, stale or conflicting material evidence cannot establish confident readiness. Human review and knowledge-graph publication are deferred; do not fabricate their metadata. Synthetic examples are development-only."
+    },
+    "Procedure": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "versionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "jurisdictionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["research", "fixture"]
+        }
+      },
+      "required": ["id", "versionId", "jurisdictionId", "title", "status"],
+      "additionalProperties": false,
+      "description": "Metadata for a plan-local researched procedure, not a Neo4j entity. versionId pins the generated research snapshot and evidence references. A research procedure is not a published or reviewed rule set."
+    },
+    "ApplicantRole": {
+      "type": "string",
+      "enum": ["self", "family_member", "authorized_representative", "other"]
+    },
+    "PersonalState": {
+      "type": "object",
+      "properties": {
+        "answers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean", "null"]
+          }
+        },
+        "declaredRequirementIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "completedStepIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "applicantRole": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApplicantRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["answers", "declaredRequirementIds", "completedStepIds", "applicantRole"],
+      "additionalProperties": false,
+      "description": "User-reported context only. answers map question IDs to typed values; null/unanswered is unknown. These are not reviewed civic facts or authenticated documents."
+    },
+    "Question": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["boolean", "choice", "text", "number"]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": ["value", "label"],
+            "additionalProperties": false
+          }
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "why": {
+          "$ref": "#/$defs/Why"
+        }
+      },
+      "required": ["id", "text", "type", "options", "evidenceIds", "why"],
+      "additionalProperties": false
+    },
+    "Condition": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "answerKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operator": {
+          "const": "equals",
+          "type": "string"
+        },
+        "value": {
+          "type": ["string", "number", "boolean"]
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "answerKey", "operator", "value", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "Fee": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["unknown", "published"]
+        },
+        "amount": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable source-backed fee identity, shared when the same charge appears on multiple steps."
+        },
+        "amountKind": {
+          "type": "string",
+          "enum": ["fixed", "variable", "unknown"],
+          "description": "Absent published amounts are treated as fixed only with explicit source evidence. Variable amounts are excluded from subtotals."
+        }
+      },
+      "required": ["status", "amount", "currency", "note", "evidenceIds"],
+      "additionalProperties": false,
+      "description": "Compatibility field from the shared roadmap fixture. amount is in major currency units; null means unknown. The navigator CostBreakdown uses integer amountMinor for arithmetic and stable fee IDs; do not calculate totals from duplicated node fees."
+    },
+    "StepNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["reviewed", "unreviewed", "rejected"]
+        },
+        "kind": {
+          "type": "string",
+          "const": "step"
+        },
+        "conditionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actionable": {
+          "type": "boolean"
+        },
+        "department": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "name"],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "office": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string"
+                },
+                "address": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["id", "name", "address"],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "applicationUrl": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "formUrl": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fee": {
+          "$ref": "#/$defs/Fee"
+        },
+        "why": {
+          "$ref": "#/$defs/Why"
+        },
+        "timingWindows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimingWindow"
+          },
+          "description": "Optional sourced processing/wait windows for this step; keep original units and qualifiers."
+        },
+        "visitDetails": {
+          "type": "object",
+          "properties": {
+            "counter": {
+              "type": ["string", "null"]
+            },
+            "purpose": {
+              "type": ["string", "null"]
+            },
+            "askFor": {
+              "type": ["string", "null"]
+            },
+            "currentAction": {
+              "type": ["string", "null"]
+            }
+          },
+          "additionalProperties": false,
+          "description": "Optional exact source-supported visit guidance. Missing keys remain unknown."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "description",
+        "evidenceIds",
+        "reviewStatus",
+        "kind",
+        "conditionId",
+        "actionable",
+        "department",
+        "office",
+        "applicationUrl",
+        "formUrl",
+        "fee",
+        "why"
+      ],
+      "additionalProperties": false
+    },
+    "RequirementNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["reviewed", "unreviewed", "rejected"]
+        },
+        "kind": {
+          "type": "string",
+          "const": "requirement"
+        },
+        "requirementKind": {
+          "type": "string",
+          "enum": ["document", "prerequisite"]
+        },
+        "why": {
+          "$ref": "#/$defs/Why"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "description",
+        "evidenceIds",
+        "reviewStatus",
+        "kind",
+        "requirementKind",
+        "why"
+      ],
+      "additionalProperties": false
+    },
+    "RequirementGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetStepId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["all", "any"]
+        },
+        "memberNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "conditionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "classification": {
+          "type": "string",
+          "enum": ["required", "recommended", "informational"],
+          "default": "required",
+          "description": "Only required groups gate readiness. Recommendations require their own evidence."
+        }
+      },
+      "required": ["id", "targetStepId", "mode", "memberNodeIds", "conditionId", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "ParallelGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stepIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "stepIds", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "UnmetGroup": {
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["all", "any"]
+        },
+        "missingNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["groupId", "mode", "missingNodeIds", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "Warning": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["code", "message", "nodeIds", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "EvaluatedStep": {
+      "type": "object",
+      "properties": {
+        "stepId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "applicability": {
+          "type": "string",
+          "enum": ["applicable", "not_applicable", "unknown"]
+        },
+        "readiness": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["ready", "blocked", "needs_information"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "unmetGroups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnmetGroup"
+          }
+        },
+        "unresolvedConditionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "trafficLight": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["READY", "PREPARE", "BLOCKED", "UNKNOWN"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "statusLabel": {
+          "type": "string"
+        },
+        "statusReason": {
+          "$ref": "#/$defs/Why"
+        },
+        "preparationActionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "stepId",
+        "applicability",
+        "readiness",
+        "completed",
+        "unmetGroups",
+        "unresolvedConditionIds",
+        "trafficLight",
+        "statusLabel",
+        "statusReason",
+        "preparationActionIds"
+      ],
+      "additionalProperties": false
+    },
+    "Evaluation": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvaluatedStep"
+          }
+        },
+        "nextActionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "unresolvedQuestionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "progress": {
+          "type": "object",
+          "properties": {
+            "completed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "percent": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "provisional": {
+              "type": "boolean"
+            }
+          },
+          "required": ["completed", "total", "percent", "provisional"],
+          "additionalProperties": false
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          }
+        }
+      },
+      "required": ["steps", "nextActionIds", "unresolvedQuestionIds", "progress", "warnings"],
+      "additionalProperties": false
+    },
+    "StateOperation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "set_step_completed",
+              "type": "string"
+            },
+            "stepId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "completed": {
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "stepId", "completed"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "set_requirement_available",
+              "type": "string"
+            },
+            "requirementId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available": {
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "requirementId", "available"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "set_answer",
+              "type": "string"
+            },
+            "questionId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "type": ["string", "number", "boolean", "null"]
+            }
+          },
+          "required": ["type", "questionId", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "set_applicant_role",
+              "type": "string"
+            },
+            "role": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ApplicantRole"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["type", "role"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "set_jurisdiction",
+              "type": "string"
+            },
+            "jurisdictionId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["type", "jurisdictionId"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "StateInput": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "operation": {
+          "$ref": "#/$defs/StateOperation"
+        }
+      },
+      "required": ["requestId", "expectedRevision", "operation"],
+      "additionalProperties": false
+    },
+    "PreparationItem": {
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["declared_available", "not_declared", "unknown"]
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["reviewed", "unreviewed", "rejected"]
+        }
+      },
+      "required": ["nodeId", "title", "availability", "evidenceIds", "reviewStatus"],
+      "additionalProperties": false
+    },
+    "PreparationGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["all", "any"]
+        },
+        "classification": {
+          "type": "string",
+          "enum": ["required", "recommended", "informational"]
+        },
+        "applicability": {
+          "type": "string",
+          "enum": ["active", "inactive", "unknown"]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PreparationItem"
+          }
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "mode", "classification", "applicability", "items", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "Preparation": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["known", "unknown", "missing_evidence", "conflicting_evidence", "stale", "unsupported"]
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PreparationGroup"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          }
+        }
+      },
+      "required": ["status", "groups", "warnings"],
+      "additionalProperties": false
+    },
+    "OfficeVisit": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["known", "unknown", "missing_evidence", "conflicting_evidence", "stale", "unsupported"]
+        },
+        "officeName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "departmentName": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "askFor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currentAction": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextStepIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "missingFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "officeName",
+        "address",
+        "departmentName",
+        "counter",
+        "purpose",
+        "askFor",
+        "currentAction",
+        "nextStepIds",
+        "evidenceIds",
+        "missingFields"
+      ],
+      "additionalProperties": false
+    },
+    "FeeItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stepIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "label": {
+          "type": "string"
+        },
+        "amountMinor": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "amountKind": {
+          "type": "string",
+          "enum": ["fixed", "variable", "unknown"]
+        },
+        "applicability": {
+          "type": "string",
+          "enum": ["applicable", "not_applicable", "unknown"]
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "stepIds",
+        "label",
+        "amountMinor",
+        "currency",
+        "amountKind",
+        "applicability",
+        "evidenceIds",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "CostBreakdown": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["known", "unknown", "missing_evidence", "conflicting_evidence", "stale", "unsupported"]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeeItem"
+          }
+        },
+        "knownSubtotals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "amountMinor": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "includedFeeIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": ["currency", "amountMinor", "includedFeeIds"],
+            "additionalProperties": false
+          }
+        },
+        "excludedFeeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          }
+        }
+      },
+      "required": ["status", "items", "knownSubtotals", "excludedFeeIds", "complete", "warnings"],
+      "additionalProperties": false,
+      "description": "Deduplicate fee IDs; sum applicable source-supported fixed amounts once per currency, with research provenance visible. Exclude unknown/variable/unresolved/alternative values. Unknown=null; zero requires evidence. Not a calculator or official fee verification."
+    },
+    "TimingWindow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stepId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["processing", "waiting"]
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": ["working_days", "calendar_days", "hours", "weeks", "months"]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "qualifier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["id", "stepId", "kind", "quantity", "unit", "qualifier", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "Timing": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["known", "unknown", "missing_evidence", "conflicting_evidence", "stale", "unsupported"]
+        },
+        "publishedWindows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimingWindow"
+          }
+        },
+        "sequentialDependencyCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "independentPreparationTaskCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "officeInteractionCount": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provisional": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "publishedWindows",
+        "sequentialDependencyCount",
+        "independentPreparationTaskCount",
+        "officeInteractionCount",
+        "provisional",
+        "warnings"
+      ],
+      "additionalProperties": false
+    },
+    "ApplicantCoverage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApplicantRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["supported", "unknown", "unsupported"]
+        },
+        "message": {
+          "type": "string"
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["role", "status", "message", "evidenceIds"],
+      "additionalProperties": false
+    },
+    "Navigator": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "procedureVersionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ready", "needs_clarification", "unsupported", "unknown"]
+        },
+        "goal": {
+          "type": "string"
+        },
+        "selectedStepId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Question"
+          }
+        },
+        "stepStates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvaluatedStep"
+          }
+        },
+        "nextActionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "preparationActionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "parallelOpportunities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParallelGroup"
+          }
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnmetGroup"
+          }
+        },
+        "preparation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Preparation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "officeVisit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OfficeVisit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "costs": {
+          "$ref": "#/$defs/CostBreakdown"
+        },
+        "timing": {
+          "$ref": "#/$defs/Timing"
+        },
+        "applicant": {
+          "$ref": "#/$defs/ApplicantCoverage"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Warning"
+          }
+        }
+      },
+      "required": [
+        "planId",
+        "revision",
+        "procedureVersionId",
+        "status",
+        "goal",
+        "selectedStepId",
+        "questions",
+        "stepStates",
+        "nextActionIds",
+        "preparationActionIds",
+        "parallelOpportunities",
+        "blockers",
+        "preparation",
+        "officeVisit",
+        "costs",
+        "timing",
+        "applicant",
+        "evidence",
+        "warnings"
+      ],
+      "additionalProperties": false
+    },
+    "ExplanationInput": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["requestId", "expectedRevision", "evidenceId"],
+      "additionalProperties": false
+    },
+    "Explanation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "planId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "procedureVersionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceVersionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "officialWording": {
+          "type": "string"
+        },
+        "plainLanguage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["available", "unknown", "rejected"]
+        },
+        "sourceUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notice": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "planId",
+        "runId",
+        "baseRevision",
+        "procedureVersionId",
+        "evidenceId",
+        "sourceVersionId",
+        "officialWording",
+        "plainLanguage",
+        "status",
+        "sourceUrl",
+        "reviewedAt",
+        "generatedAt",
+        "notice"
+      ],
+      "additionalProperties": false,
+      "description": "available requires non-null plainLanguage; unknown/rejected requires null. Simplify the stored excerpt, retaining its source and unreviewed state. officialWording is the legacy field name for original source wording: label it Source wording unless sourceType is official. Never imply human review or introduce new rules."
+    },
+    "ExplanationPart": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "data-explanation",
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "explanationId": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": ["explanationId"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["type", "data"],
+      "additionalProperties": false
+    },
+    "RecoveryInput": {
+      "type": "object",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stepId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue": {
+          "type": "string",
+          "enum": [
+            "missing_document",
+            "unclear_step",
+            "unknown_destination",
+            "website_problem",
+            "unknown_next_action",
+            "other"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": ["expectedRevision", "stepId", "issue"],
+      "additionalProperties": false
+    },
+    "RecoveryAction": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "view_source",
+            "view_step",
+            "view_preparation",
+            "view_office",
+            "request_explanation",
+            "return_to_roadmap",
+            "open_official_website",
+            "answer_question"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "nodeId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["type", "label", "nodeId", "evidenceId", "url"],
+      "additionalProperties": false
+    },
+    "Recovery": {
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stepId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue": {
+          "type": "string",
+          "enum": [
+            "missing_document",
+            "unclear_step",
+            "unknown_destination",
+            "website_problem",
+            "unknown_next_action",
+            "other"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["known", "unknown", "missing_evidence", "conflicting_evidence", "stale", "unsupported"]
+        },
+        "known": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unknown": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnmetGroup"
+          }
+        },
+        "nextActionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecoveryAction"
+          }
+        },
+        "siteAvailability": {
+          "type": "string",
+          "enum": ["not_checked", "user_reported_problem", "verified_available", "verified_unavailable"]
+        },
+        "siteCheckedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "planId",
+        "revision",
+        "stepId",
+        "issue",
+        "status",
+        "known",
+        "unknown",
+        "evidenceIds",
+        "blockers",
+        "nextActionIds",
+        "actions",
+        "siteAvailability",
+        "siteCheckedAt"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

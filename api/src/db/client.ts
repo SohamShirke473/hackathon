@@ -13,6 +13,7 @@ let client: NeonHttpDatabase | undefined;
 export function getDb(): NeonHttpDatabase {
   if (!client) {
     const env = loadEnv();
+    if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not configured");
     const sql = neon(env.DATABASE_URL);
     client = drizzle({ client: sql });
   }
