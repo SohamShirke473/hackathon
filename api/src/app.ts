@@ -13,7 +13,6 @@ import { notFound } from "./common/middleware/notFound.ts";
 import { requestId } from "./common/middleware/requestId.ts";
 import { functions, inngest } from "./inngest/index.ts";
 import { healthRouter } from "./modules/health/health.routes.ts";
-import { todoRouter } from "./modules/todos/todo.routes.ts";
 
 export function createApp() {
   loadEnv();
@@ -57,7 +56,6 @@ export function createApp() {
   );
 
   app.use(healthRouter);
-  app.use("/api/todos", todoRouter);
 
   app.use(notFound);
   app.use(errorHandler);
