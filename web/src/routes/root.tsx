@@ -1,82 +1,70 @@
-import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/react";
-import { Outlet } from "react-router";
+import { SignInButton, SignUpButton, UserButton, useAuth } from "@clerk/react";
+import { Map, Moon, Sun } from "lucide-react";
+import { Link, NavLink, Outlet } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
 import { useTheme } from "@/components/theme-provider.tsx";
 
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+  `rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors ${
+    isActive ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
+  }`;
+
 export function RootLayout() {
   const { isLoaded, isSignedIn } = useAuth();
-  const { user } = useUser();
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
 
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <header className="flex items-center justify-between border-b px-6 py-3">
-        <div className="flex items-center gap-3">
-          <span className="font-semibold text-lg tracking-tight">Todos App</span>
-          {isLoaded && (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                isSignedIn
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  isSignedIn ? "bg-emerald-500" : "bg-amber-500"
-                }`}
-              />
-              {isSignedIn ? "Logged in" : "Login required"}
-            </span>
-          )}
-        </div>
+      <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+        <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between gap-4 px-4">
+          <div className="flex items-center gap-6">
+            <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <Map className="h-4 w-4" />
+              </span>
+              Civic Roadmap
+            </Link>
+            <nav className="hidden items-center gap-1 sm:flex">
+              <NavLink to="/" end className={navLinkClass}>
+                Home
+              </NavLink>
+              <NavLink to="/roadmap" className={navLinkClass}>
+                Roadmap
+              </NavLink>
+            </nav>
+          </div>
 
-        <div className="flex items-center gap-3">
-          {isLoaded && (
-            <>
-              {isSignedIn ? (
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs text-muted-foreground hidden sm:inline">
-                    {user?.primaryEmailAddress?.emailAddress ?? user?.fullName}
-                  </span>
-                  <UserButton />
-                </div>
+          <div className="flex items-center gap-2">
+            {isLoaded &&
+              (isSignedIn ? (
+                <UserButton />
               ) : (
-                <div className="flex items-center gap-2">
+                <>
                   <SignInButton mode="modal">
-                    <Button size="sm">Sign in</Button>
+                    <Button size="sm" variant="ghost">
+                      Sign in
+                    </Button>
                   </SignInButton>
                   <SignUpButton mode="modal">
-                    <Button size="sm" variant="outline">
-                      Sign up
-                    </Button>
+                    <Button size="sm">Sign up</Button>
                   </SignUpButton>
-                </div>
-              )}
-            </>
-          )}
+                </>
+              ))}
 
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            title="Toggle theme"
-            aria-label="Toggle theme"
-          >
-            {theme === "dark" ? (
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="4"/>
-                <path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
-              </svg>
-            ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-              </svg>
-            )}
-          </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setTheme(isDark ? "light" : "dark")}
+              title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+            >
+              {isDark ? <Sun /> : <Moon />}
+            </Button>
+          </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-2xl p-6">
+      <main className="w-full min-w-0">
         <Outlet />
       </main>
     </div>
