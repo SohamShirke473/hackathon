@@ -1,0 +1,288 @@
+{
+  "fixtureVersion": "0.1-draft",
+  "notice": "FICTIONAL DEVELOPMENT DATA ONLY. This is not a real government procedure. No endpoint, extraction, source verification or persistence is demonstrated by this file.",
+  "roadmapPreview": {
+    "contractVersion": "0.1-draft",
+    "dataMode": "synthetic",
+    "procedure": {
+      "id": "proc_demo",
+      "versionId": "proc_demo_v1",
+      "jurisdictionId": "jur_demo",
+      "title": "Fictional demonstration procedure",
+      "status": "fixture"
+    },
+    "state": {
+      "answers": {},
+      "declaredRequirementIds": [],
+      "completedStepIds": []
+    },
+    "questions": [
+      {
+        "id": "needsExtra",
+        "text": "For this fictional test, does the extra check apply?",
+        "type": "boolean",
+        "options": [],
+        "evidenceIds": ["ev_demo"]
+      }
+    ],
+    "conditions": [
+      {
+        "id": "cond_extra",
+        "answerKey": "needsExtra",
+        "operator": "equals",
+        "value": true,
+        "evidenceIds": ["ev_demo"]
+      }
+    ],
+    "nodes": [
+      {
+        "id": "step_prepare",
+        "kind": "step",
+        "title": "Prepare the application",
+        "description": "Fictional preparation action.",
+        "conditionId": null,
+        "actionable": true,
+        "department": null,
+        "office": null,
+        "applicationUrl": null,
+        "formUrl": null,
+        "fee": { "status": "unknown", "amount": null, "currency": null, "note": null, "evidenceIds": [] },
+        "evidenceIds": ["ev_demo"],
+        "reviewStatus": "unreviewed"
+      },
+      {
+        "id": "step_attachment",
+        "kind": "step",
+        "title": "Prepare an independent attachment",
+        "description": "Fictional action that can proceed alongside preparation; it is not a prerequisite for submission in this test.",
+        "conditionId": null,
+        "actionable": true,
+        "department": null,
+        "office": null,
+        "applicationUrl": null,
+        "formUrl": null,
+        "fee": { "status": "unknown", "amount": null, "currency": null, "note": null, "evidenceIds": [] },
+        "evidenceIds": ["ev_demo"],
+        "reviewStatus": "unreviewed"
+      },
+      {
+        "id": "step_extra",
+        "kind": "step",
+        "title": "Complete the extra check",
+        "description": "Fictional conditional action performed after preparation.",
+        "conditionId": "cond_extra",
+        "actionable": true,
+        "department": null,
+        "office": null,
+        "applicationUrl": null,
+        "formUrl": null,
+        "fee": { "status": "unknown", "amount": null, "currency": null, "note": null, "evidenceIds": [] },
+        "evidenceIds": ["ev_demo"],
+        "reviewStatus": "unreviewed"
+      },
+      {
+        "id": "step_submit",
+        "kind": "step",
+        "title": "Submit the application",
+        "description": "Fictional submission action. Requires preparation, one accepted document, and the extra check if it applies.",
+        "conditionId": null,
+        "actionable": true,
+        "department": null,
+        "office": null,
+        "applicationUrl": null,
+        "formUrl": null,
+        "fee": { "status": "unknown", "amount": null, "currency": null, "note": null, "evidenceIds": [] },
+        "evidenceIds": ["ev_demo"],
+        "reviewStatus": "unreviewed"
+      },
+      {
+        "id": "req_a",
+        "kind": "requirement",
+        "requirementKind": "document",
+        "title": "Fictional document A",
+        "description": "One accepted option in this test.",
+        "evidenceIds": ["ev_demo"],
+        "reviewStatus": "unreviewed"
+      },
+      {
+        "id": "req_b",
+        "kind": "requirement",
+        "requirementKind": "document",
+        "title": "Fictional document B",
+        "description": "An alternative to document A in this test.",
+        "evidenceIds": ["ev_demo"],
+        "reviewStatus": "unreviewed"
+      }
+    ],
+    "requirementGroups": [
+      {
+        "id": "group_extra_prepare",
+        "targetStepId": "step_extra",
+        "mode": "all",
+        "memberNodeIds": ["step_prepare"],
+        "conditionId": "cond_extra",
+        "evidenceIds": ["ev_demo"]
+      },
+      {
+        "id": "group_submit_prepare",
+        "targetStepId": "step_submit",
+        "mode": "all",
+        "memberNodeIds": ["step_prepare"],
+        "conditionId": null,
+        "evidenceIds": ["ev_demo"]
+      },
+      {
+        "id": "group_submit_document",
+        "targetStepId": "step_submit",
+        "mode": "any",
+        "memberNodeIds": ["req_a", "req_b"],
+        "conditionId": null,
+        "evidenceIds": ["ev_demo"]
+      },
+      {
+        "id": "group_submit_extra",
+        "targetStepId": "step_submit",
+        "mode": "all",
+        "memberNodeIds": ["step_extra"],
+        "conditionId": "cond_extra",
+        "evidenceIds": ["ev_demo"]
+      }
+    ],
+    "edges": [
+      { "id": "edge_prepare_extra", "sourceNodeId": "step_prepare", "targetStepId": "step_extra", "requirementGroupId": "group_extra_prepare", "evidenceIds": ["ev_demo"] },
+      { "id": "edge_prepare_submit", "sourceNodeId": "step_prepare", "targetStepId": "step_submit", "requirementGroupId": "group_submit_prepare", "evidenceIds": ["ev_demo"] },
+      { "id": "edge_a_submit", "sourceNodeId": "req_a", "targetStepId": "step_submit", "requirementGroupId": "group_submit_document", "evidenceIds": ["ev_demo"] },
+      { "id": "edge_b_submit", "sourceNodeId": "req_b", "targetStepId": "step_submit", "requirementGroupId": "group_submit_document", "evidenceIds": ["ev_demo"] },
+      { "id": "edge_extra_submit", "sourceNodeId": "step_extra", "targetStepId": "step_submit", "requirementGroupId": "group_submit_extra", "evidenceIds": ["ev_demo"] }
+    ],
+    "parallelGroups": [
+      { "id": "parallel_prepare_attachment", "stepIds": ["step_prepare", "step_attachment"], "evidenceIds": ["ev_demo"] }
+    ],
+    "evidence": [
+      {
+        "id": "ev_demo",
+        "claimId": "claim_demo_rules",
+        "claimText": "Fictional test rules: preparation and attachment are independent actions; submission needs preparation and either A or B; when needsExtra is true, an extra check is required after preparation and before submission.",
+        "sourceId": "source_demo",
+        "sourceVersionId": "source_demo_v1",
+        "sourceTitle": "Synthetic rule sheet for team development",
+        "sourceUrl": "https://example.invalid/synthetic-rule-sheet",
+        "sourceType": "synthetic",
+        "jurisdictionId": "jur_demo",
+        "excerpt": "TEST DATA: Prepare the application and prepare an independent attachment. These can be done in parallel. The attachment is not a prerequisite for submission in this test. Submission requires preparation and either document A or document B. If needsExtra is true, complete an extra check after preparation and before submission.",
+        "pageNumber": null,
+        "section": "Fictional test rules",
+        "fetchedAt": "2026-09-26T09:00:00Z",
+        "reviewedAt": null,
+        "publishedDate": null,
+        "effectiveDate": null,
+        "reviewStatus": "unreviewed"
+      }
+    ],
+    "evaluation": {
+      "steps": [
+        { "stepId": "step_prepare", "applicability": "applicable", "readiness": "ready", "completed": false, "unmetGroups": [], "unresolvedConditionIds": [] },
+        { "stepId": "step_attachment", "applicability": "applicable", "readiness": "ready", "completed": false, "unmetGroups": [], "unresolvedConditionIds": [] },
+        { "stepId": "step_extra", "applicability": "unknown", "readiness": "needs_information", "completed": false, "unmetGroups": [], "unresolvedConditionIds": ["cond_extra"] },
+        {
+          "stepId": "step_submit",
+          "applicability": "applicable",
+          "readiness": "needs_information",
+          "completed": false,
+          "unmetGroups": [
+            { "groupId": "group_submit_prepare", "mode": "all", "missingNodeIds": ["step_prepare"], "evidenceIds": ["ev_demo"] },
+            { "groupId": "group_submit_document", "mode": "any", "missingNodeIds": ["req_a", "req_b"], "evidenceIds": ["ev_demo"] }
+          ],
+          "unresolvedConditionIds": ["cond_extra"]
+        }
+      ],
+      "nextActionIds": ["step_prepare", "step_attachment"],
+      "unresolvedQuestionIds": ["needsExtra"],
+      "progress": { "completed": 0, "total": 3, "percent": 0, "provisional": true },
+      "warnings": []
+    }
+  },
+  "scenarios": [
+    {
+      "id": "unknown_answer",
+      "state": { "answers": {}, "declaredRequirementIds": [], "completedStepIds": [] },
+      "expected": {
+        "nextActionIds": ["step_prepare", "step_attachment"],
+        "notApplicableStepIds": [],
+        "needsInformationStepIds": ["step_extra", "step_submit"],
+        "blockedStepIds": [],
+        "unresolvedQuestionIds": ["needsExtra"],
+        "progress": { "completed": 0, "total": 3, "percent": 0, "provisional": true },
+        "warnings": []
+      }
+    },
+    {
+      "id": "no_extra_with_a",
+      "state": { "answers": { "needsExtra": false }, "declaredRequirementIds": ["req_a"], "completedStepIds": ["step_prepare"] },
+      "expected": {
+        "nextActionIds": ["step_attachment", "step_submit"],
+        "notApplicableStepIds": ["step_extra"],
+        "needsInformationStepIds": [],
+        "blockedStepIds": [],
+        "unresolvedQuestionIds": [],
+        "progress": { "completed": 1, "total": 3, "percent": 33, "provisional": false },
+        "warnings": []
+      }
+    },
+    {
+      "id": "no_extra_with_b",
+      "state": { "answers": { "needsExtra": false }, "declaredRequirementIds": ["req_b"], "completedStepIds": ["step_prepare"] },
+      "expected": {
+        "nextActionIds": ["step_attachment", "step_submit"],
+        "notApplicableStepIds": ["step_extra"],
+        "needsInformationStepIds": [],
+        "blockedStepIds": [],
+        "unresolvedQuestionIds": [],
+        "progress": { "completed": 1, "total": 3, "percent": 33, "provisional": false },
+        "warnings": []
+      }
+    },
+    {
+      "id": "extra_needed",
+      "state": { "answers": { "needsExtra": true }, "declaredRequirementIds": ["req_a"], "completedStepIds": ["step_prepare"] },
+      "expected": {
+        "nextActionIds": ["step_attachment", "step_extra"],
+        "notApplicableStepIds": [],
+        "needsInformationStepIds": [],
+        "blockedStepIds": ["step_submit"],
+        "unresolvedQuestionIds": [],
+        "progress": { "completed": 1, "total": 4, "percent": 25, "provisional": false },
+        "warnings": []
+      }
+    },
+    {
+      "id": "extra_complete",
+      "state": { "answers": { "needsExtra": true }, "declaredRequirementIds": ["req_a"], "completedStepIds": ["step_prepare", "step_extra"] },
+      "expected": {
+        "nextActionIds": ["step_attachment", "step_submit"],
+        "notApplicableStepIds": [],
+        "needsInformationStepIds": [],
+        "blockedStepIds": [],
+        "unresolvedQuestionIds": [],
+        "progress": { "completed": 2, "total": 4, "percent": 50, "provisional": false },
+        "warnings": []
+      }
+    },
+    {
+      "id": "prerequisite_reversed",
+      "note": "Start from needsExtra=false, A available, preparation and submission reported complete. Uncheck preparation. The state below is the result; submission remains reported complete.",
+      "state": { "answers": { "needsExtra": false }, "declaredRequirementIds": ["req_a"], "completedStepIds": ["step_submit"] },
+      "expected": {
+        "nextActionIds": ["step_prepare", "step_attachment"],
+        "notApplicableStepIds": ["step_extra"],
+        "needsInformationStepIds": [],
+        "blockedStepIds": ["step_submit"],
+        "unresolvedQuestionIds": [],
+        "progress": { "completed": 1, "total": 3, "percent": 33, "provisional": false },
+        "warnings": [
+          { "code": "INCONSISTENT_COMPLETION", "message": "Submission is recorded complete, but preparation is no longer recorded complete.", "nodeIds": ["step_submit", "step_prepare"], "evidenceIds": ["ev_demo"] }
+        ]
+      }
+    }
+  ]
+}

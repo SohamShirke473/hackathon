@@ -2,6 +2,8 @@
 
 Full-stack todos: Clerk auth, Express API, Neon Postgres.
 
+The backend also provides five non-AI roadmap endpoints with saved progress and separate message storage. See [Roadmap API setup and examples](docs/ROADMAP_API.md). No real government procedures or AI endpoints are bundled yet; a labelled development fixture is available for testing.
+
 ## Structure
 
 ```text

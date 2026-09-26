@@ -1,0 +1,42 @@
+# Use a local Clerk session token and a plan ID returned by POST.
+# Development only: ENABLE_DEMO_ROADMAPS=true; NODE_ENV=development.
+@baseUrl = http://localhost:3000
+@token = REPLACE_LOCALLY_DO_NOT_COMMIT_A_REAL_TOKEN
+@planId = REPLACE_WITH_CREATED_PLAN_UUID
+
+### Create
+POST {{baseUrl}}/api/roadmaps
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "procedureVersionId": "proc_demo_v1",
+  "title": "Fictional demo",
+  "answers": { "needsExtra": false },
+  "declaredRequirementIds": ["req_a"]
+}
+
+### List
+GET {{baseUrl}}/api/roadmaps?page=1&limit=20
+Authorization: Bearer {{token}}
+
+### Reload including messages
+GET {{baseUrl}}/api/roadmaps/{{planId}}
+Authorization: Bearer {{token}}
+
+### Mark preparation complete (use current revision)
+PATCH {{baseUrl}}/api/roadmaps/{{planId}}/progress
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "expectedRevision": 1,
+  "operation": { "type": "set_step_completed", "stepId": "step_prepare", "completed": true }
+}
+
+### Delete (use current revision)
+DELETE {{baseUrl}}/api/roadmaps/{{planId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "expectedRevision": 2 }
