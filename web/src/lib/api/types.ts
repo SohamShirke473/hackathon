@@ -5,6 +5,8 @@
  */
 
 import type { PlanIntake } from './intake-types.ts';
+import type { ResearchProgress } from './research-types.ts';
+export type { ResearchProgress } from './research-types.ts';
 export type {
   IntakeAnswer,
   IntakeQuestion,
@@ -363,6 +365,7 @@ export interface Run {
     sourcesDiscovered: number;
     sourcesExtracted: number;
     sourcesFailed: number;
+    research?: ResearchProgress;
   };
   outcome:
     | 'intake_ready'

@@ -11,6 +11,7 @@ import type {
 } from "./contracts.ts";
 import type { ExtractedSource } from "./graph.ts";
 import { CivicError } from "./domain.ts";
+import type { ResearchState } from "./research-types.ts";
 
 export type Operation = { hash: string; result: unknown };
 export type RunRecord = {
@@ -26,6 +27,7 @@ export type RunRecord = {
   researchBrief?: ResearchBrief;
   intakeSnapshot?: PlanIntake;
   intakeCallReserved?: boolean;
+  research?: ResearchState;
 };
 export type RecordState = {
   owner: string;

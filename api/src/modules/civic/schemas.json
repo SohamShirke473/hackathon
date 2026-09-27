@@ -49,6 +49,9 @@
         "sourcesFailed": {
           "type": "integer",
           "minimum": 0
+        },
+        "research": {
+          "$ref": "#/$defs/ResearchProgress"
         }
       },
       "required": ["sourcesDiscovered", "sourcesExtracted", "sourcesFailed"],
@@ -158,7 +161,7 @@
           "anyOf": [
             {
               "type": "string",
-              "enum": ["firecrawl"]
+              "enum": ["firecrawl", "exa"]
             },
             {
               "type": "null"
@@ -3842,6 +3845,77 @@
       },
       "required": ["requestId", "expectedRevision", "operation"],
       "additionalProperties": false
+    },
+    "ResearchTaskProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "status"],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "searching", "assessing", "extracting", "completed", "partial", "failed"]
+        }
+      }
+    },
+    "ResearchProgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tasks",
+        "searches",
+        "modelCalls",
+        "firecrawlCreditsReserved",
+        "firecrawlCreditsReported",
+        "firecrawlCreditLimit",
+        "firecrawlPaused",
+        "notice",
+        "elapsedMs"
+      ],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/ResearchTaskProgress"
+          }
+        },
+        "searches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "firecrawlCreditsReserved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "firecrawlCreditsReported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "firecrawlCreditLimit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "firecrawlPaused": {
+          "type": "boolean"
+        },
+        "notice": {
+          "type": ["string", "null"]
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   }
 }

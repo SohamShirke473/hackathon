@@ -49,27 +49,57 @@ export const findingsSchema = z.object({
         title: z.string().min(1).max(150),
         description: z.string().min(1).max(1800),
         citation,
+        supportingCitations: z.array(citation).max(3).optional(),
       }),
     )
     .min(1)
-    .max(6),
+    .max(12),
   // Relations must have their own quotation; array order never implies a dependency.
   dependencies: z
     .array(z.object({ before: z.number().int().min(0), after: z.number().int().min(0), citation }))
-    .max(8),
-  unknowns: z.array(z.string().min(1).max(350)).max(6),
+    .max(20),
+  unknowns: z.array(z.string().min(1).max(350)).max(12),
 });
 export type Findings = z.infer<typeof findingsSchema>;
+
+/** Keep independently valid entries; never turn malformed text into an uncited step. */
+export function retainValidFindings(input: unknown): Findings {
+  const strict = findingsSchema.safeParse(input);
+  if (strict.success) return strict.data;
+  const raw = z.object({ steps: z.array(z.unknown()) }).passthrough().parse(input);
+  const indexMap = new Map<number, number>();
+  const steps = raw.steps.flatMap((step, index) => {
+    const parsed = findingsSchema.shape.steps.element.safeParse(step);
+    if (!parsed.success || indexMap.size >= 12) return [];
+    indexMap.set(index, indexMap.size);
+    return [parsed.data];
+  });
+  const dependencies = (Array.isArray(raw.dependencies) ? raw.dependencies : []).flatMap(value => {
+    const parsed = findingsSchema.shape.dependencies.element.safeParse(value);
+    if (!parsed.success || !indexMap.has(parsed.data.before) || !indexMap.has(parsed.data.after)) return [];
+    return [{ ...parsed.data, before: indexMap.get(parsed.data.before)!, after: indexMap.get(parsed.data.after)! }];
+  }).slice(0, 20);
+  const unknowns = (Array.isArray(raw.unknowns) ? raw.unknowns : []).filter((x): x is string => typeof x === "string" && !!x.trim())
+    .slice(0, 11).map(x => x.slice(0, 350));
+  unknowns.push("Some generated entries were malformed and omitted. The remaining steps still require source-grounding verification; process coverage may be incomplete.");
+  return findingsSchema.parse({ summary: "Partial findings retained from valid cited entries.", steps, dependencies, unknowns });
+}
 
 export function findingsGraph(plan: Plan, input: unknown, sources: ExtractedSource[]): Graph {
   const findings = findingsSchema.parse(input);
   const resolve = (ref: z.infer<typeof citation>) => {
     const source = sources.find(s => s.id === ref.sourceId);
+    if (!source && ref.passageId) {
+      // Repair an unknown ID only; a real source paired with another source's passage is rejected.
+      const matches = sources.flatMap(s => sourcePassages(s).filter(p => p.id === ref.passageId).map(p => ({ sourceId: s.id, excerpt: p.text })));
+      if (matches.length === 1) return matches[0];
+    }
     return { sourceId: ref.sourceId, excerpt: ref.passageId
       ? (source && sourcePassages(source).find(p => p.id === ref.passageId)?.text) || ""
       : ref.excerpt ?? "" };
   };
-  const steps = findings.steps.map(step => ({ ...step, citation: resolve(step.citation) }));
+  const steps = findings.steps.map(step => ({ ...step, citation: resolve(step.citation),
+    supportingCitations: (step.supportingCitations ?? []).map(resolve) }));
   const dependencies = findings.dependencies.map(dep => ({ ...dep, citation: resolve(dep.citation) }));
   const textKey = (text: string) => text.replace(/\s+/g, " ").trim();
   const grounded = (ref: { sourceId: string; excerpt: string }) =>
@@ -128,7 +158,8 @@ export function findingsGraph(plan: Plan, input: unknown, sources: ExtractedSour
     kind: "step",
     title: step.title,
     description: step.description,
-    evidenceIds: cite(`${step.title}: ${step.description}`, step.citation),
+    evidenceIds: [step.citation, ...step.supportingCitations.filter(grounded)]
+      .flatMap(ref => cite(`${step.title}: ${step.description}`, ref)),
     reviewStatus: "unreviewed",
     conditionId: null,
     actionable: false,
@@ -201,11 +232,15 @@ export function sourceReviewGraph(plan: Plan, sources: ExtractedSource[]): Graph
     plan,
     {
       summary: "Extracted sources are available; procedural details could not be verified.",
-      steps: readable.map((s) => ({
-        title: `Review source: ${s.title}`.slice(0, 150),
-        description: s.markdown.trim().slice(0, 1200),
-        citation: { sourceId: s.id, excerpt: s.markdown.trim().slice(0, 1200) },
-      })),
+      steps: readable.map((s) => {
+        // RAG-selected passages may contain the answer beyond the portal's navigation prefix.
+        const excerpt = modelSourcePassages(s, 1200)[0]?.text ?? s.markdown.trim().slice(0, 1200);
+        return {
+          title: `Review source: ${s.title}`.slice(0, 150),
+          description: excerpt,
+          citation: { sourceId: s.id, excerpt },
+        };
+      }),
       dependencies: [],
       unknowns: [
         "These cards show source extracts, not verified procedure steps. No process order or document requirements have been inferred.",

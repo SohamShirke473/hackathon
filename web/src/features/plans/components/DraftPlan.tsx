@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils.ts';
 import type { Plan, Run } from '@/lib/api/types.ts';
 import { useActiveRun, useCancelRun } from '../hooks.ts';
 import { IntakeFlow } from './IntakeFlow.tsx';
+import { ResearchActivity } from './ResearchActivity.tsx';
 
 export function DraftPlan({ plan }: { plan: Plan }) {
   if (plan.activeRunId) return <ResearchProgress key={plan.activeRunId} plan={plan} runId={plan.activeRunId} />;
@@ -49,6 +50,13 @@ function ResearchProgress({ plan, runId }: { plan: Plan; runId: string }) {
 
       {preparing ? (
         <Loader2 className="mt-8 animate-spin" aria-label="Preparing questions" />
+      ) : run?.progress.research ? (
+        <>
+          <ResearchActivity research={run.progress.research} />
+          {['resolving', 'validating', 'saving'].includes(run.stage) && (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">Combining the evidence and checking the final answer…</p>
+          )}
+        </>
       ) : (
         <ol className="mt-8 space-y-4" aria-live="polite">
           {STAGES.map((stage, i) => {

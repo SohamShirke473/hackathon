@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { AlertTriangle, ListChecks, Network } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button.tsx"
 import { Progress } from "@/components/ui/progress.tsx"
@@ -13,6 +14,8 @@ import { StepChecklist } from "./StepChecklist.tsx"
 import { StepDetails } from "./StepDetails.tsx"
 import { useMessages } from "../hooks.ts"
 import { ChatMarkdown } from "./ChatMarkdown.tsx"
+import { ResearchActivity } from "./ResearchActivity.tsx"
+import { plansApi } from "@/lib/api/client.ts"
 
 type ViewMode = "map" | "checklist"
 
@@ -45,6 +48,13 @@ export function PlanWorkspace({
       )
   )
   const view = useMemo(() => buildPlanView(graph), [graph])
+  const researchRunId = result?.metadata?.runId
+  const researchRun = useQuery({
+    queryKey: ["research-summary", plan.id, researchRunId],
+    queryFn: () => plansApi.getRun(plan.id, researchRunId!),
+    enabled: !!researchRunId,
+    retry: false,
+  })
   const [mode, setMode] = useState<ViewMode>("map")
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null)
   const detailsRef = useRef<HTMLElement>(null)
@@ -164,6 +174,12 @@ export function PlanWorkspace({
               .map((part) => part.text)
               .join("\n")}
           />
+        </details>
+      )}
+      {researchRun.data?.progress.research && (
+        <details className="rounded-xl border bg-card px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">How this answer was researched</summary>
+          <ResearchActivity research={researchRun.data.progress.research} />
         </details>
       )}
 

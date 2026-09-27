@@ -24,16 +24,17 @@ import { cn } from "@/lib/utils.ts"
 import { env } from "@/env.ts"
 import { plansApi } from "@/lib/api/client.ts"
 import { getSessionToken } from "@/lib/api/auth-token.ts"
-import type { Graph, UIMessage } from "@/lib/api/types.ts"
+import type { Graph, UIMessage, ResearchProgress } from "@/lib/api/types.ts"
 import { planKeys } from "../hooks.ts"
 import { ChatMarkdown } from "./ChatMarkdown.tsx"
+import { ResearchActivity } from "./ResearchActivity.tsx"
 import { mockChatResponse } from "@/lib/api/mock/chat-stream.ts"
 
 type ChatMessage = SdkMessage<
   UIMessage["metadata"],
   {
     answer: { text: string; state: string }
-    run: { runId: string; stage: string }
+    run: { runId: string; stage: string; research?: ResearchProgress }
   }
 >
 const SUGGESTIONS = [
@@ -63,8 +64,8 @@ export function PlanChat({ planId, graph }: PlanChatProps) {
             <Sparkles className="size-4 text-primary" /> Ask about this plan
           </SheetTitle>
           <SheetDescription>
-            Answers use this plan’s saved steps and sources. Live drafts are
-            checked before they are finalized.
+            Answers reuse saved evidence and research missing details when needed.
+            Final answers are checked against their sources.
           </SheetDescription>
         </SheetHeader>
         {open && <LoadChat planId={planId} graph={graph} />}
@@ -126,6 +127,7 @@ function ChatBody({
   const queryClient = useQueryClient()
   const [runId, setRunId] = useState(activeRunId)
   const [stage, setStage] = useState(activeRunId ? "queued" : "")
+  const [research, setResearch] = useState<ResearchProgress>()
   const [draft, setDraft] = useState("")
   const [actionError, setActionError] = useState("")
   const [stopping, setStopping] = useState(false)
@@ -211,6 +213,7 @@ function ChatBody({
       if (part.type === "data-run") {
         setRunId(part.data.runId)
         setStage(part.data.stage)
+        setResearch(part.data.research)
       }
     },
     onFinish: ({ isDisconnect, isError }) => {
@@ -229,6 +232,7 @@ function ChatBody({
     setDraft("")
     setActionError("")
     setStage("queued")
+    setResearch(undefined)
     followBottom.current = true
     void sendMessage({ text: text.trim() })
   }
@@ -286,6 +290,7 @@ function ChatBody({
             <MessageBubble key={message.id} message={message} graph={graph} />
           ))}
         </ol>
+        {research && <ResearchActivity research={research} />}
         {busy && (
           <p
             role="status"
@@ -293,10 +298,12 @@ function ChatBody({
           >
             <Loader2 className="size-3.5 animate-spin" />
             {stage === "validating"
-              ? "Checking this draft against saved sources…"
+              ? "Checking the answer against its sources…"
               : stage === "queued"
                 ? "Waiting for the assistant…"
-                : "Writing a draft from your plan…"}
+                : ['searching', 'extracting'].includes(stage)
+                  ? "Researching missing details…"
+                  : "Preparing your answer…"}
           </p>
         )}
         {(error || actionError) && (

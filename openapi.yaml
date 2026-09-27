@@ -1267,6 +1267,71 @@ components:
       - message
       - retryable
       additionalProperties: false
+    ResearchTaskProgress:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - status
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+          enum:
+            - queued
+            - searching
+            - assessing
+            - extracting
+            - completed
+            - partial
+            - failed
+    ResearchProgress:
+      type: object
+      additionalProperties: false
+      required:
+        - tasks
+        - searches
+        - modelCalls
+        - firecrawlCreditsReserved
+        - firecrawlCreditsReported
+        - firecrawlCreditLimit
+        - firecrawlPaused
+        - notice
+        - elapsedMs
+      properties:
+        tasks:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/ResearchTaskProgress"
+        searches:
+          type: integer
+          minimum: 0
+        modelCalls:
+          type: integer
+          minimum: 0
+        firecrawlCreditsReserved:
+          type: integer
+          minimum: 0
+        firecrawlCreditsReported:
+          type: integer
+          minimum: 0
+        firecrawlCreditLimit:
+          type: integer
+          minimum: 0
+        firecrawlPaused:
+          type: boolean
+        notice:
+          type:
+            - string
+            - "null"
+        elapsedMs:
+          type: integer
+          minimum: 0
     Progress:
       type: object
       properties:
@@ -1279,10 +1344,12 @@ components:
         sourcesFailed:
           type: integer
           minimum: 0
+        research:
+          $ref: "#/components/schemas/ResearchProgress"
       required:
-      - sourcesDiscovered
-      - sourcesExtracted
-      - sourcesFailed
+        - sourcesDiscovered
+        - sourcesExtracted
+        - sourcesFailed
       additionalProperties: false
     Pagination:
       type: object
@@ -1335,112 +1402,112 @@ components:
           format: uri
         finalUrl:
           anyOf:
-          - type: string
-            format: uri
-          - type: 'null'
+            - type: string
+              format: uri
+            - type: "null"
         siteId:
           anyOf:
-          - type: string
-          - type: 'null'
+            - type: string
+            - type: "null"
         origin:
           type: string
           enum:
-          - curated
-          - discovered
-          - user
+            - curated
+            - discovered
+            - user
         authority:
           type: string
           enum:
-          - official
-          - secondary
-          - community
-          - unclassified
+            - official
+            - secondary
+            - community
+            - unclassified
         provider:
           anyOf:
-          - type: string
-            enum:
-            - firecrawl
-          - type: 'null'
-          description: Content extraction provider. Exa discovers URLs; it is not the extractor in this
-            phase.
+            - type: string
+              enum:
+                - firecrawl
+                - exa
+            - type: "null"
+          description: Content extraction provider. Exa discovers URLs; it is not the extractor in this phase.
         extractionStatus:
           type: string
           enum:
-          - success
-          - partial
-          - failed
+            - success
+            - partial
+            - failed
         retrievedAt:
           anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
+            - type: string
+              format: date-time
+            - type: "null"
         publishedAt:
           anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
+            - type: string
+              format: date-time
+            - type: "null"
         crawlTime:
           anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
+            - type: string
+              format: date-time
+            - type: "null"
         partial:
           type: boolean
         pagesParsed:
           anyOf:
-          - type: integer
-            minimum: 0
-          - type: 'null'
+            - type: integer
+              minimum: 0
+            - type: "null"
         totalPages:
           anyOf:
-          - type: integer
-            minimum: 0
-          - type: 'null'
+            - type: integer
+              minimum: 0
+            - type: "null"
         ocrUsed:
           anyOf:
-          - type: boolean
-          - type: 'null'
+            - type: boolean
+            - type: "null"
         excerpts:
           type: array
           items:
-            $ref: '#/components/schemas/Excerpt'
+            $ref: "#/components/schemas/Excerpt"
         warnings:
           type: array
           items:
             type: string
         error:
           anyOf:
-          - type: object
-            properties:
-              code:
-                type: string
-              message:
-                type: string
-            required:
-            - code
-            - message
-            additionalProperties: false
-          - type: 'null'
+            - type: object
+              properties:
+                code:
+                  type: string
+                message:
+                  type: string
+              required:
+                - code
+                - message
+              additionalProperties: false
+            - type: "null"
       required:
-      - id
-      - title
-      - url
-      - finalUrl
-      - siteId
-      - origin
-      - authority
-      - provider
-      - extractionStatus
-      - retrievedAt
-      - publishedAt
-      - crawlTime
-      - partial
-      - pagesParsed
-      - totalPages
-      - ocrUsed
-      - excerpts
-      - warnings
-      - error
+        - id
+        - title
+        - url
+        - finalUrl
+        - siteId
+        - origin
+        - authority
+        - provider
+        - extractionStatus
+        - retrievedAt
+        - publishedAt
+        - crawlTime
+        - partial
+        - pagesParsed
+        - totalPages
+        - ocrUsed
+        - excerpts
+        - warnings
+        - error
       additionalProperties: false
     EvidenceSource:
       allOf:
