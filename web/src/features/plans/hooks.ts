@@ -24,10 +24,11 @@ export const planKeys = {
   run: (planId: string, runId: string) => ['plans', 'run', planId, runId] as const,
 };
 
-export function usePlans() {
+export function usePlans(enabled = true) {
   return useQuery({
     queryKey: planKeys.list(),
     queryFn: () => plansApi.listPlans(),
+    enabled,
   });
 }
 

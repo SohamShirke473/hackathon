@@ -19,31 +19,27 @@ import { useCreatePlan } from "@/features/plans/hooks.ts";
 type Category = {
   id: string;
   label: string;
-  count: number;
   icon: typeof Flag;
   tint: string;
 };
 
 const CATEGORIES: Category[] = [
-  { id: "business", label: "Business & Trade", count: 14, icon: Flag, tint: "text-blue-500 bg-blue-500/10" },
+  { id: "business", label: "Business & Trade", icon: Flag, tint: "text-blue-500 bg-blue-500/10" },
   {
     id: "construction",
     label: "Construction & Real Estate",
-    count: 9,
     icon: Building2,
     tint: "text-purple-500 bg-purple-500/10",
   },
   {
     id: "licenses",
     label: "Licenses & Certificates",
-    count: 18,
     icon: FileText,
     tint: "text-success bg-success/10",
   },
   {
     id: "property",
     label: "Property & Land Records",
-    count: 11,
     icon: MapPin,
     tint: "text-orange-500 bg-orange-500/10",
   },
@@ -116,6 +112,12 @@ const GUIDES: Guide[] = [
   },
 ];
 
+// Derived from GUIDES rather than hardcoded, so it stays correct as guides are added or removed.
+const CATEGORY_COUNTS = GUIDES.reduce<Record<string, number>>((counts, guide) => {
+  counts[guide.categoryId] = (counts[guide.categoryId] ?? 0) + 1;
+  return counts;
+}, {});
+
 export function ExplorePage() {
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -171,8 +173,9 @@ export function ExplorePage() {
 
       <h2 className="mt-8 text-sm font-semibold">Browse by Category</h2>
       <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {CATEGORIES.map(({ id, label, count, icon: Icon, tint }) => {
+        {CATEGORIES.map(({ id, label, icon: Icon, tint }) => {
           const active = categoryId === id;
+          const count = CATEGORY_COUNTS[id] ?? 0;
           return (
             <button
               key={id}
@@ -189,7 +192,9 @@ export function ExplorePage() {
               </span>
               <span>
                 <span className="block text-sm font-semibold">{label}</span>
-                <span className="block text-xs text-muted-foreground">{count} Procedures</span>
+                <span className="block text-xs text-muted-foreground">
+                  {count} Procedure{count === 1 ? "" : "s"}
+                </span>
               </span>
             </button>
           );

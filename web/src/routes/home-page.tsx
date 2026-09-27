@@ -1,11 +1,27 @@
 import { useRef, useState } from "react";
-import { ArrowRight, CircleHelp, Landmark, Loader2, Map, Search, Sparkles, ShieldCheck, TreePine } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useAuth } from "@clerk/react";
+import {
+  ArrowRight,
+  CircleHelp,
+  Clock,
+  Landmark,
+  Loader2,
+  Map,
+  Search,
+  Sparkles,
+  ShieldCheck,
+  TreePine,
+} from "lucide-react";
+import { Link, useNavigate } from "react-router";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button.tsx";
+import { Button, buttonVariants } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
+import { Progress } from "@/components/ui/progress.tsx";
 import { Separator } from "@/components/ui/separator.tsx";
-import { useCreatePlan } from "@/features/plans/hooks.ts";
+import { Skeleton } from "@/components/ui/skeleton.tsx";
+import { useCreatePlan, usePlans } from "@/features/plans/hooks.ts";
+import { timeAgo } from "@/features/plans/plan-view.ts";
+import type { PlanSummary } from "@/lib/api/types.ts";
 
 const STEPS = [
   {
@@ -42,6 +58,94 @@ function BuildingIllustration({ className }: { className?: string }) {
       <TreePine className="absolute right-6 bottom-0 h-11 w-11 text-primary/20" strokeWidth={1.25} />
       <Landmark className="relative h-32 w-32 text-foreground/80" strokeWidth={1.1} />
     </div>
+  );
+}
+
+function isPending(plan: PlanSummary): boolean {
+  if (plan.state === "draft") return true;
+  const percent = plan.progress?.percent;
+  return percent != null && percent < 100;
+}
+
+function ContinueWorkingSection() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const plans = usePlans(Boolean(isLoaded && isSignedIn));
+
+  if (!isLoaded || !isSignedIn) return null;
+  if (plans.isPending)
+    return (
+      <section className="mt-16">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-32 rounded-xl" />
+          ))}
+        </div>
+      </section>
+    );
+  if (plans.isError) return null;
+
+  const pending = plans.data.data
+    .filter(isPending)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 3);
+  if (!pending.length) return null;
+
+  return (
+    <section className="mt-16">
+      <Separator className="mb-8" />
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+            <Clock className="h-5 w-5 text-primary" />
+            Continue where you left off
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Pick up a roadmap that still needs work.</p>
+        </div>
+        <Link to="/plans" className="text-sm font-medium text-primary hover:underline">
+          View all
+        </Link>
+      </div>
+      <ul className="mt-4 grid gap-4 sm:grid-cols-3">
+        {pending.map((plan) => {
+          const percent = plan.progress?.percent ?? 0;
+          const total = plan.progress?.total ?? 0;
+          return (
+            <li key={plan.id} className="rounded-xl border bg-card p-6 transition-shadow hover:shadow-md">
+              <p className="text-xs text-muted-foreground">
+                {plan.state === "draft"
+                  ? plan.activeRunId
+                    ? "Researching…"
+                    : "Not ready yet"
+                  : (plan.procedureTitle ?? "In progress")}
+              </p>
+              <h3 className="mt-0.5 truncate font-semibold leading-snug">{plan.title}</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Updated {timeAgo(plan.updatedAt)}</p>
+
+              <div className="mt-4 flex items-center gap-6">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="font-medium text-muted-foreground">Track progress</span>
+                    <span className="text-muted-foreground tabular-nums">{percent}%</span>
+                  </div>
+                  <Progress
+                    value={percent}
+                    aria-label={`${plan.title} progress`}
+                    className="mt-1.5 [&_[data-slot=progress-track]]:h-1.5"
+                  />
+                  <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                    {total > 0 ? `${plan.progress?.completed ?? 0} of ${total} steps done` : "Awaiting roadmap"}
+                  </p>
+                </div>
+                <Link to={`/plans/${plan.id}`} className={buttonVariants({ className: "shrink-0 gap-1" })}>
+                  Continue
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -128,6 +232,8 @@ export function HomePage() {
           <p className="mt-2 text-xs text-muted-foreground">e.g. I want to register a small business in Mumbai</p>
         )}
       </section>
+
+      <ContinueWorkingSection />
 
       <section className="mt-16 text-center">
         <h2 className="text-2xl font-bold tracking-tight">How it works</h2>
