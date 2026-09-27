@@ -13,233 +13,95 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { buttonVariants } from "@/components/ui/button.tsx";
 import resourceHeroSection from "@/assets/resource_hero_section.png";
 
-type Portal = {
-  id: string;
-  name: string;
-  organization: string;
-  description: string;
-  category: string;
-  keywords: string[];
-  searchTerms: string[];
-  url: string;
+type PortalKey = "maitri" | "mcgm" | "udyam" | "fssai";
+type UsefulResourceKey = "businessMaharashtra" | "bmcCivic" | "msmeRegistration";
+type FaqKey = "extraction" | "legal" | "changed";
+
+const PORTAL_META: Record<PortalKey, { categoryKey: "business" | "municipal" | "food"; url: string }> = {
+  maitri: { categoryKey: "business", url: "https://maitri.mahaonline.gov.in/" },
+  mcgm: { categoryKey: "municipal", url: "https://portal.mcgm.gov.in/" },
+  udyam: { categoryKey: "business", url: "https://udyamregistration.gov.in/" },
+  fssai: { categoryKey: "food", url: "https://foscos.fssai.gov.in/" },
+};
+const PORTAL_SEARCH_KEYWORDS: Record<PortalKey, string[]> = {
+  maitri: ["business", "industry", "approvals", "maharashtra", "business registration", "industrial approval"],
+  mcgm: [
+    "bmc",
+    "mcgm",
+    "municipal",
+    "civic",
+    "mumbai",
+    "trade license",
+    "trade licence",
+    "building plan",
+    "property tax",
+    "municipal license",
+  ],
+  udyam: ["udyam", "msme", "registration", "business", "business registration", "msme registration"],
+  fssai: ["fssai", "food", "license", "registration", "food license", "food licence"],
 };
 
-type UsefulResource = {
-  id: string;
-  title: string;
-  description: string;
-  category: string;
-  url: string;
+const USEFUL_RESOURCE_META: Record<UsefulResourceKey, { categoryKey: "business" | "municipal" | "food"; url: string }> = {
+  businessMaharashtra: { categoryKey: "business", url: "https://maitri.mahaonline.gov.in/" },
+  bmcCivic: { categoryKey: "municipal", url: "https://portal.mcgm.gov.in/" },
+  msmeRegistration: { categoryKey: "business", url: "https://udyamregistration.gov.in/" },
 };
 
-const USEFUL_RESOURCES: UsefulResource[] = [
-  {
-    id: "business-maharashtra",
-    title: "Starting a Business in Maharashtra",
-    description:
-      "Use the Maharashtra single-window portal to explore applicable business and industrial approvals.",
-    category: "Business",
-    url: "https://maitri.mahaonline.gov.in/",
-  },
-  {
-    id: "bmc-civic",
-    title: "BMC Civic Services",
-    description:
-      "Access municipal services, information and citizen-facing facilities provided by BMC.",
-    category: "Municipal",
-    url: "https://portal.mcgm.gov.in/",
-  },
-  {
-    id: "msme-registration",
-    title: "MSME Registration Guide",
-    description:
-      "Access the official Udyam Registration portal for MSME registration.",
-    category: "Business",
-    url: "https://udyamregistration.gov.in/",
-  },
-];
+const RECENTLY_VIEWED: PortalKey[] = ["maitri", "mcgm", "udyam"];
+const POPULAR_SEARCH_KEYS = ["businessRegistration", "tradeLicense", "buildingPlan", "foodLicense", "propertyTax"] as const;
+const FAQ_KEYS: FaqKey[] = ["extraction", "legal", "changed"];
 
-const PORTALS: Portal[] = [
-  {
-    id: "maitri",
-    name: "Maharashtra Industry Single Window",
-    organization: "MAITRI",
-    description:
-      "Official portal for industrial, business and investment-related approvals in Maharashtra.",
-    category: "Business",
-    keywords: ["business", "industry", "approvals", "maharashtra"],
-    searchTerms: [
-      "business registration",
-      "industrial approval",
-      "business approvals",
-      "industry",
-    ],
-    url: "https://maitri.mahaonline.gov.in/",
-  },
-  {
-    id: "mcgm",
-    name: "BMC Public Portal",
-    organization: "MCGM",
-    description:
-      "Municipal Corporation of Greater Mumbai portal for civic services and local government information.",
-    category: "Municipal",
-    keywords: [
-      "bmc",
-      "mcgm",
-      "municipal",
-      "civic",
-      "mumbai",
-      "trade license",
-      "trade licence",
-      "building plan",
-      "property tax",
-      "municipal license",
-    ],
-    searchTerms: [
-      "trade license",
-      "trade licence",
-      "property tax",
-      "building plan",
-      "civic services",
-      "municipal services",
-    ],
-    url: "https://portal.mcgm.gov.in/",
-  },
-  {
-    id: "udyam",
-    name: "Udyam Registration",
-    organization: "Ministry of MSME",
-    description:
-      "Government of India portal for registration of Micro, Small and Medium Enterprises.",
-    category: "Business",
-    keywords: ["udyam", "msme", "registration", "business"],
-    searchTerms: [
-      "business registration",
-      "msme registration",
-      "enterprise registration",
-      "micro small medium enterprise",
-    ],
-    url: "https://udyamregistration.gov.in/",
-  },
-  {
-    id: "fssai",
-    name: "FSSAI Food Safety Portal",
-    organization: "FSSAI",
-    description:
-      "Food Safety and Compliance System for food business operators and related applications.",
-    category: "Food",
-    keywords: ["fssai", "food", "license", "registration"],
-    searchTerms: [
-      "food license",
-      "food licence",
-      "food registration",
-      "food business",
-      "fssai registration",
-    ],
-    url: "https://foscos.fssai.gov.in/",
-  },
-];
-
-const RECENTLY_VIEWED = [
-  {
-    id: "maitri",
-    title: "Maharashtra Industry Single Window",
-    category: "Business",
-    time: "Recently viewed",
-    url: "https://maitri.mahaonline.gov.in/",
-  },
-  {
-    id: "mcgm",
-    title: "BMC Public Portal",
-    category: "Municipal",
-    time: "Recently viewed",
-    url: "https://portal.mcgm.gov.in/",
-  },
-  {
-    id: "udyam",
-    title: "Udyam Registration",
-    category: "Business",
-    time: "Recently viewed",
-    url: "https://udyamregistration.gov.in/",
-  },
-];
-
-const POPULAR_SEARCHES = [
-  "Business Registration",
-  "Trade License",
-  "Building Plan",
-  "Food License",
-  "Property Tax",
-];
-
-const FAQS = [
-  {
-    question: "How does CivicPath extract official procedure steps?",
-    answer:
-      "CivicPath processes published government sources and portal information into structured guidance. The resulting roadmap is intended to help citizens navigate the available information while retaining links to the underlying sources.",
-  },
-  {
-    question: "Are these roadmaps official legal guarantees?",
-    answer:
-      "No. CivicPath roadmaps are intended for citizen preparation and navigation. Final requirements, decisions and approvals remain with the respective government authority.",
-  },
-  {
-    question: "What should I do if a government requirement has changed recently?",
-    answer:
-      "Use the direct official portal linked from the relevant resource and verify the current requirement there. If you are using an active CivicPath roadmap, you can also use the available help or stuck flow to flag conflicting information.",
-  },
-];
-
-function matchesSearch(
-  value: string,
-  query: string,
-): boolean {
+function matchesSearch(value: string, query: string): boolean {
   return value.toLowerCase().includes(query.toLowerCase());
 }
 
 export function ResourcesPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [openFaq, setOpenFaq] = useState<string | null>(null);
 
   const normalizedSearch = search.trim().toLowerCase();
 
+  const portalKeys = Object.keys(PORTAL_META) as PortalKey[];
+  const usefulResourceKeys = Object.keys(USEFUL_RESOURCE_META) as UsefulResourceKey[];
+
   const filteredPortals = useMemo(() => {
     const results = !normalizedSearch
-      ? PORTALS
-      : PORTALS.filter((portal) =>
-        [
-          portal.name,
-          portal.organization,
-          portal.description,
-          portal.category,
-          ...portal.keywords,
-          ...portal.searchTerms,
-        ].some((value) => matchesSearch(value, normalizedSearch)),
-      );
+      ? portalKeys
+      : portalKeys.filter((key) =>
+          [
+            t(`resources.portals.${key}.name`),
+            t(`resources.portals.${key}.description`),
+            t(`resources.categoryNames.${PORTAL_META[key].categoryKey}`),
+            ...PORTAL_SEARCH_KEYWORDS[key],
+          ].some((value) => matchesSearch(value, normalizedSearch)),
+        );
 
     return results.slice(0, 3);
-  }, [normalizedSearch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [normalizedSearch, t]);
 
   const filteredResources = useMemo(() => {
     const results = !normalizedSearch
-      ? USEFUL_RESOURCES
-      : USEFUL_RESOURCES.filter((resource) =>
-        [
-          resource.title,
-          resource.description,
-          resource.category,
-        ].some((value) => matchesSearch(value, normalizedSearch)),
-      );
+      ? usefulResourceKeys
+      : usefulResourceKeys.filter((key) =>
+          [
+            t(`resources.usefulResourceItems.${key}.title`),
+            t(`resources.usefulResourceItems.${key}.description`),
+            t(`resources.categoryNames.${USEFUL_RESOURCE_META[key].categoryKey}`),
+          ].some((value) => matchesSearch(value, normalizedSearch)),
+        );
 
     return results.slice(0, 3);
-  }, [normalizedSearch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [normalizedSearch, t]);
 
-  const hasResults =
-    filteredPortals.length > 0 || filteredResources.length > 0;
+  const hasResults = filteredPortals.length > 0 || filteredResources.length > 0;
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-14 pt-6 sm:px-6 sm:pt-8 lg:px-8">
@@ -249,16 +111,13 @@ export function ResourcesPage() {
           <div className="relative z-10 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 rounded-full border bg-accent/60 px-3 py-1 text-xs font-medium text-accent-foreground">
               <BookOpen className="h-3.5 w-3.5" />
-              Knowledge &amp; Portals
+              {t("resources.badge")}
             </div>
 
-            <h1 className="mt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-              Citizen Resources &amp; Portals
-            </h1>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{t("resources.title")}</h1>
 
             <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
-              Find official government portals, civic services and useful
-              resources in one place.
+              {t("resources.subtitle")}
             </p>
 
             {/* Search */}
@@ -269,8 +128,8 @@ export function ResourcesPage() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search portals, services or keywords..."
-                aria-label="Search citizen resources"
+                placeholder={t("resources.searchPlaceholder")}
+                aria-label={t("resources.searchAriaLabel")}
                 className="h-12 w-full rounded-xl border bg-background pl-11 pr-16 text-sm outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15"
               />
 
@@ -281,31 +140,27 @@ export function ResourcesPage() {
 
             {/* Popular searches */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-[11px] font-medium text-muted-foreground">
-                Popular:
-              </span>
+              <span className="mr-1 text-[11px] font-medium text-muted-foreground">{t("resources.popular")}</span>
 
-              {POPULAR_SEARCHES.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setSearch(item)}
-                  className="rounded-full border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
-                >
-                  {item}
-                </button>
-              ))}
+              {POPULAR_SEARCH_KEYS.map((key) => {
+                const label = t(`resources.popularSearches.${key}`);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSearch(label)}
+                    className="rounded-full border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {/* Supplied transparent illustration */}
           <div className="pointer-events-none absolute bottom-0 right-0 hidden w-[360px] lg:block">
-            <img
-              src={resourceHeroSection}
-              alt=""
-              aria-hidden="true"
-              className="h-50 w-full object-contain"
-            />
+            <img src={resourceHeroSection} alt="" aria-hidden="true" className="h-50 w-full object-contain" />
           </div>
         </div>
       </section>
@@ -317,13 +172,8 @@ export function ResourcesPage() {
         </div>
 
         <div>
-          <p className="text-sm font-semibold">
-            Official-source links
-          </p>
-          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            CivicPath links to publicly available government portals. Always
-            verify current requirements on the destination portal.
-          </p>
+          <p className="text-sm font-semibold">{t("resources.trustTitle")}</p>
+          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{t("resources.trustBody")}</p>
         </div>
       </section>
 
@@ -332,23 +182,21 @@ export function ResourcesPage() {
         <div className="flex items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Quick access
+              {t("resources.quickAccess")}
             </p>
-            <h2 className="mt-1 text-xl font-semibold tracking-tight">
-              Popular Portals
-            </h2>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight">{t("resources.popularPortals")}</h2>
           </div>
 
           <span className="hidden text-xs text-muted-foreground sm:block">
-            {filteredPortals.length} {filteredPortals.length === 1 ? "portal" : "portals"}
+            {t("resources.portalCount", { count: filteredPortals.length })}
           </span>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {filteredPortals.map((portal) => (
+          {filteredPortals.map((key) => (
             <a
-              key={portal.id}
-              href={portal.url}
+              key={key}
+              href={PORTAL_META[key].url}
               target="_blank"
               rel="noopener noreferrer"
               className="group flex min-h-[220px] flex-col rounded-xl border bg-card p-4 transition duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-sm"
@@ -360,26 +208,26 @@ export function ResourcesPage() {
 
                 <span className="inline-flex items-center gap-1 rounded-full border bg-success/5 px-2 py-1 text-[10px] font-medium text-success">
                   <CheckCircle2 className="h-3 w-3" />
-                  Official
+                  {t("resources.official")}
                 </span>
               </div>
 
               <div className="mt-4">
                 <p className="text-[11px] font-medium text-muted-foreground">
-                  {portal.organization}
+                  {t(`resources.categoryNames.${PORTAL_META[key].categoryKey}`)}
                 </p>
 
                 <h3 className="mt-1 text-sm font-semibold leading-5 text-balance">
-                  {portal.name}
+                  {t(`resources.portals.${key}.name`)}
                 </h3>
 
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                  {portal.description}
+                  {t(`resources.portals.${key}.description`)}
                 </p>
               </div>
 
               <div className="mt-auto flex items-center gap-1.5 pt-5 text-xs font-semibold text-primary">
-                Visit Portal
+                {t("resources.visitPortal")}
                 <ExternalLink className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </div>
             </a>
@@ -391,19 +239,15 @@ export function ResourcesPage() {
       {!hasResults && (
         <section className="mt-6 rounded-xl border border-dashed bg-card px-6 py-10 text-center">
           <Search className="mx-auto h-7 w-7 text-muted-foreground" />
-          <h3 className="mt-3 text-sm font-semibold">
-            No resources found
-          </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-            Try a different service, organization or keyword.
-          </p>
+          <h3 className="mt-3 text-sm font-semibold">{t("resources.noResultsTitle")}</h3>
+          <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">{t("resources.noResultsBody")}</p>
 
           <button
             type="button"
             onClick={() => setSearch("")}
             className="mt-4 text-xs font-semibold text-primary hover:underline"
           >
-            Clear search
+            {t("resources.clearSearch")}
           </button>
         </section>
       )}
@@ -415,16 +259,14 @@ export function ResourcesPage() {
           <div className="rounded-xl border bg-card p-5">
             <div className="flex items-center gap-2">
               <History className="h-4 w-4 text-primary" />
-              <h2 className="text-sm font-semibold">
-                Recently Viewed
-              </h2>
+              <h2 className="text-sm font-semibold">{t("resources.recentlyViewed")}</h2>
             </div>
 
             <div className="mt-4 divide-y">
-              {RECENTLY_VIEWED.map((resource) => (
+              {RECENTLY_VIEWED.map((key) => (
                 <a
-                  key={resource.id}
-                  href={resource.url}
+                  key={key}
+                  href={PORTAL_META[key].url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex items-center gap-3 py-3 first:pt-0 last:pb-0"
@@ -434,11 +276,9 @@ export function ResourcesPage() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold">
-                      {resource.title}
-                    </p>
+                    <p className="truncate text-xs font-semibold">{t(`resources.portals.${key}.name`)}</p>
                     <p className="mt-0.5 text-[10px] text-muted-foreground">
-                      {resource.category} · {resource.time}
+                      {t(`resources.categoryNames.${PORTAL_META[key].categoryKey}`)} · {t("resources.recentlyViewedTime")}
                     </p>
                   </div>
 
@@ -452,16 +292,14 @@ export function ResourcesPage() {
           <div className="rounded-xl border bg-card p-5">
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 text-primary" />
-              <h2 className="text-sm font-semibold">
-                Useful Resources
-              </h2>
+              <h2 className="text-sm font-semibold">{t("resources.usefulResources")}</h2>
             </div>
 
             <div className="mt-4 space-y-1">
-              {filteredResources.slice(0, 3).map((resource) => (
+              {filteredResources.slice(0, 3).map((key) => (
                 <a
-                  key={resource.id}
-                  href={resource.url}
+                  key={key}
+                  href={USEFUL_RESOURCE_META[key].url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex items-start gap-3 rounded-lg px-2 py-3 transition hover:bg-muted/60"
@@ -471,11 +309,9 @@ export function ResourcesPage() {
                   </div>
 
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold">
-                      {resource.title}
-                    </p>
+                    <p className="text-xs font-semibold">{t(`resources.usefulResourceItems.${key}.title`)}</p>
                     <p className="mt-1 text-[11px] leading-4.5 text-muted-foreground">
-                      {resource.description}
+                      {t(`resources.usefulResourceItems.${key}.description`)}
                     </p>
                   </div>
 
@@ -491,14 +327,9 @@ export function ResourcesPage() {
               <HelpCircle className="h-5 w-5 text-primary" />
             </div>
 
-            <h2 className="mt-4 text-sm font-semibold">
-              Can&apos;t find what you&apos;re looking for?
-            </h2>
+            <h2 className="mt-4 text-sm font-semibold">{t("resources.needHelpTitle")}</h2>
 
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              Use CivicPath&apos;s navigator to describe your task and get
-              a personalized step-by-step roadmap.
-            </p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("resources.needHelpBody")}</p>
 
             <Link
               to="/explore-page"
@@ -507,7 +338,7 @@ export function ResourcesPage() {
                 className: "mt-auto w-full gap-1.5",
               })}
             >
-              Go to Explorer
+              {t("resources.goToExplorer")}
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -521,46 +352,34 @@ export function ResourcesPage() {
 
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Need to know
+              {t("resources.needToKnow")}
             </p>
-            <h2 className="mt-1 text-xl font-semibold tracking-tight">
-              Frequently Asked Questions
-            </h2>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight">{t("resources.faqHeading")}</h2>
           </div>
         </div>
 
         <div className="mt-4 overflow-hidden rounded-xl border bg-card">
-          {FAQS.map((faq, index) => {
-            const isOpen = openFaq === faq.question;
+          {FAQ_KEYS.map((key, index) => {
+            const isOpen = openFaq === key;
 
             return (
-              <div
-                key={faq.question}
-                className={index !== FAQS.length - 1 ? "border-b" : ""}
-              >
+              <div key={key} className={index !== FAQ_KEYS.length - 1 ? "border-b" : ""}>
                 <button
                   type="button"
-                  onClick={() =>
-                    setOpenFaq(isOpen ? null : faq.question)
-                  }
+                  onClick={() => setOpenFaq(isOpen ? null : key)}
                   aria-expanded={isOpen}
                   className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-muted/40"
                 >
-                  <span className="text-sm font-semibold">
-                    {faq.question}
-                  </span>
+                  <span className="text-sm font-semibold">{t(`resources.faqs.${key}.question`)}</span>
 
                   <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""
-                      }`}
+                    className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
                   />
                 </button>
 
                 {isOpen && (
                   <div className="px-5 pb-5 pr-12">
-                    <p className="text-sm leading-6 text-muted-foreground">
-                      {faq.answer}
-                    </p>
+                    <p className="text-sm leading-6 text-muted-foreground">{t(`resources.faqs.${key}.answer`)}</p>
                   </div>
                 )}
               </div>
@@ -572,11 +391,7 @@ export function ResourcesPage() {
       {/* Bottom note */}
       <div className="mt-7 flex items-start gap-2 text-[11px] leading-5 text-muted-foreground">
         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p>
-          CivicPath is a navigation and information layer. Government
-          portals remain the authoritative destination for current
-          requirements, submissions and approvals.
-        </p>
+        <p>{t("resources.bottomNote")}</p>
       </div>
     </main>
   );

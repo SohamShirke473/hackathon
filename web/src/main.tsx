@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router";
 
 import "./index.css";
+import "./i18n/config.ts";
 import { ThemeProvider } from "@/components/theme-provider.tsx";
 import { env } from "./env.ts";
 import { queryClient } from "./lib/query-client.ts";

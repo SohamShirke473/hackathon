@@ -6,7 +6,8 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet } from "react-router";
 
 import { setTokenGetter } from "@/lib/api/auth-token.ts";
@@ -19,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.tsx";
 import { useTheme } from "@/components/theme-provider.tsx";
+import { SUPPORTED_LANGUAGES } from "@/i18n/config.ts";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -38,21 +40,15 @@ const mobileNavLinkClass = ({ isActive }: { isActive: boolean }) =>
       : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
   ].join(" ");
 
-const LANGUAGES = [
-  { code: "en", label: "English" },
-  { code: "hi", label: "हिन्दी" },
-  { code: "mr", label: "मराठी" },
-];
-
 export function RootLayout() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { t, i18n } = useTranslation();
 
   useEffect(() => {
     setTokenGetter(() => getToken());
   }, [getToken]);
 
   const { resolvedTheme, setTheme } = useTheme();
-  const [language, setLanguage] = useState(LANGUAGES[0].code);
 
   return (
     <div className="min-h-svh bg-background text-foreground">
@@ -61,7 +57,7 @@ export function RootLayout() {
           {/* Brand */}
           <Link
             to="/"
-            aria-label="CivicPath home"
+            aria-label={`${t("nav.brand")} home`}
             className="group flex shrink-0 items-center gap-2.5"
           >
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
@@ -69,7 +65,7 @@ export function RootLayout() {
             </span>
 
             <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">
-              CivicPath
+              {t("nav.brand")}
             </span>
           </Link>
 
@@ -79,23 +75,23 @@ export function RootLayout() {
             className="hidden items-center gap-1 sm:flex"
           >
             <NavLink to="/" end className={navLinkClass}>
-              Home
+              {t("nav.home")}
             </NavLink>
 
             <NavLink to="/explore" className={navLinkClass}>
-              Explore
+              {t("nav.explore")}
             </NavLink>
 
             <NavLink to="/plans" className={navLinkClass}>
-              My Tasks
+              {t("nav.myTasks")}
             </NavLink>
 
             <NavLink to="/resources" className={navLinkClass}>
-              Resources
+              {t("nav.resources")}
             </NavLink>
 
             <NavLink to="/admin" className={navLinkClass}>
-              Admin
+              {t("nav.admin")}
             </NavLink>
           </nav>
 
@@ -104,7 +100,7 @@ export function RootLayout() {
             {/* Location */}
             <div className="hidden items-center gap-1.5 rounded-full border bg-muted/30 px-3 py-1.5 text-xs font-medium text-muted-foreground md:flex">
               <MapPin className="size-3.5" />
-              <span>Mumbai, MH</span>
+              <span>{t("nav.location")}</span>
             </div>
 
             {/* Language */}
@@ -115,7 +111,7 @@ export function RootLayout() {
                     variant="ghost"
                     size="icon"
                     className="size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-                    aria-label="Choose language"
+                    aria-label={t("nav.chooseLanguage")}
                   />
                 }
               >
@@ -124,10 +120,10 @@ export function RootLayout() {
 
               <DropdownMenuContent align="end" className="w-36">
                 <DropdownMenuRadioGroup
-                  value={language}
-                  onValueChange={setLanguage}
+                  value={i18n.resolvedLanguage ?? "en"}
+                  onValueChange={(code) => void i18n.changeLanguage(code)}
                 >
-                  {LANGUAGES.map(({ code, label }) => (
+                  {SUPPORTED_LANGUAGES.map(({ code, label }) => (
                     <DropdownMenuRadioItem key={code} value={code}>
                       {label}
                     </DropdownMenuRadioItem>
@@ -143,8 +139,8 @@ export function RootLayout() {
               className="size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
               aria-label={
                 resolvedTheme === "dark"
-                  ? "Switch to light mode"
-                  : "Switch to dark mode"
+                  ? t("nav.switchToLight")
+                  : t("nav.switchToDark")
               }
               onClick={() =>
                 setTheme(resolvedTheme === "dark" ? "light" : "dark")
@@ -177,13 +173,13 @@ export function RootLayout() {
                       variant="ghost"
                       className="hidden rounded-lg sm:inline-flex"
                     >
-                      Sign in
+                      {t("nav.signIn")}
                     </Button>
                   </SignInButton>
 
                   <SignUpButton mode="modal">
                     <Button size="sm" className="rounded-lg">
-                      Sign up
+                      {t("nav.signUp")}
                     </Button>
                   </SignUpButton>
                 </div>
@@ -197,19 +193,19 @@ export function RootLayout() {
           className="grid grid-cols-4 gap-1 border-t bg-background px-3 py-2 sm:hidden"
         >
           <NavLink to="/" end className={mobileNavLinkClass}>
-            Home
+            {t("nav.home")}
           </NavLink>
 
           <NavLink to="/explore" className={mobileNavLinkClass}>
-            Explore
+            {t("nav.explore")}
           </NavLink>
 
           <NavLink to="/plans" className={mobileNavLinkClass}>
-            My Tasks
+            {t("nav.myTasks")}
           </NavLink>
 
           <NavLink to="/resources" className={mobileNavLinkClass}>
-            Resources
+            {t("nav.resources")}
           </NavLink>
         </nav>
       </header>

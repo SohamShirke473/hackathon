@@ -4,16 +4,14 @@ import {
   ArrowRight,
   CircleHelp,
   Clock,
-  Landmark,
   Loader2,
   Map,
   Search,
   Sparkles,
   ShieldCheck,
-  TreePine,
 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Progress } from "@/components/ui/progress.tsx";
@@ -25,30 +23,10 @@ import type { PlanSummary } from "@/lib/api/types.ts";
 import homeHeroSection from "@/assets/home_hero_section.png";
 
 const STEPS = [
-  {
-    number: "01",
-    icon: Sparkles,
-    title: "Describe",
-    body: "Tell us what you want to do, in simple language.",
-  },
-  {
-    number: "02",
-    icon: CircleHelp,
-    title: "Clarify",
-    body: "Answer a few questions that change your roadmap.",
-  },
-  {
-    number: "03",
-    icon: Map,
-    title: "Build route",
-    body: "We find requirements, check dependencies and add sources.",
-  },
-  {
-    number: "04",
-    icon: ArrowRight,
-    title: "Act",
-    body: "Follow the steps, track progress and be prepared.",
-  },
+  { number: "01", icon: Sparkles, key: "describe" as const },
+  { number: "02", icon: CircleHelp, key: "clarify" as const },
+  { number: "03", icon: Map, key: "buildRoute" as const },
+  { number: "04", icon: ArrowRight, key: "act" as const },
 ];
 
 function isPending(plan: PlanSummary): boolean {
@@ -58,6 +36,7 @@ function isPending(plan: PlanSummary): boolean {
 }
 
 function ContinueWorkingSection() {
+  const { t } = useTranslation();
   const { isLoaded, isSignedIn } = useAuth();
   const plans = usePlans(Boolean(isLoaded && isSignedIn));
 
@@ -87,12 +66,12 @@ function ContinueWorkingSection() {
         <div>
           <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
             <Clock className="h-5 w-5 text-primary" />
-            Continue where you left off
+            {t("home.continueSection.heading")}
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">Pick up a roadmap that still needs work.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{t("home.continueSection.subheading")}</p>
         </div>
         <Link to="/plans" className="text-sm font-medium text-primary hover:underline">
-          View all
+          {t("home.continueSection.viewAll")}
         </Link>
       </div>
       <ul className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -104,17 +83,21 @@ function ContinueWorkingSection() {
               <p className="text-xs text-muted-foreground">
                 {plan.state === "draft"
                   ? plan.activeRunId
-                    ? "Researching…"
-                    : "Not ready yet"
-                  : (plan.procedureTitle ?? "In progress")}
+                    ? t("home.continueSection.researching")
+                    : t("home.continueSection.notReady")
+                  : (plan.procedureTitle ?? t("home.continueSection.inProgress"))}
               </p>
               <h3 className="mt-0.5 truncate font-semibold leading-snug">{plan.title}</h3>
-              <p className="mt-0.5 text-xs text-muted-foreground">Updated {timeAgo(plan.updatedAt)}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {t("home.continueSection.updated", { time: timeAgo(plan.updatedAt) })}
+              </p>
 
               <div className="mt-4 flex items-center gap-6">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between text-xs">
-                    <span className="font-medium text-muted-foreground">Track progress</span>
+                    <span className="font-medium text-muted-foreground">
+                      {t("home.continueSection.trackProgress")}
+                    </span>
                     <span className="text-muted-foreground tabular-nums">{percent}%</span>
                   </div>
                   <Progress
@@ -123,11 +106,13 @@ function ContinueWorkingSection() {
                     className="mt-1.5 [&_[data-slot=progress-track]]:h-1.5"
                   />
                   <p className="mt-1 text-[0.7rem] text-muted-foreground">
-                    {total > 0 ? `${plan.progress?.completed ?? 0} of ${total} steps done` : "Awaiting roadmap"}
+                    {total > 0
+                      ? t("home.continueSection.stepsDone", { completed: plan.progress?.completed ?? 0, total })
+                      : t("home.continueSection.awaitingRoadmap")}
                   </p>
                 </div>
                 <Link to={`/plans/${plan.id}`} className={buttonVariants({ className: "shrink-0 gap-1" })}>
-                  Continue
+                  {t("home.continueSection.continueCta")}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -140,6 +125,7 @@ function ContinueWorkingSection() {
 }
 
 export function HomePage() {
+  const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Same Idempotency-Key when retrying the same input; a new one when the input changes.
@@ -151,7 +137,7 @@ export function HomePage() {
     event.preventDefault();
     const q = query.trim();
     if (!q) {
-      setError("Describe what you're trying to do. For example: “I want to register a small business in Mumbai.”");
+      setError(t("home.errorEmpty"));
       return;
     }
     if (attempt.current?.input !== q) attempt.current = { key: crypto.randomUUID(), input: q };
@@ -160,7 +146,7 @@ export function HomePage() {
       { query: q, idempotencyKey: attempt.current.key },
       {
         onSuccess: (plan) => navigate(`/plans/${plan.id}`),
-        onError: (e) => setError(e.message || "We couldn’t build that roadmap. Please try again."),
+        onError: (e) => setError(e.message || t("home.errorGeneric")),
       },
     );
   };
@@ -172,19 +158,18 @@ export function HomePage() {
           <div className="max-w-xl">
             <span className="inline-flex items-center gap-1.5 rounded-full border bg-accent/60 px-3 py-1 text-xs font-medium text-accent-foreground">
               <Sparkles className="h-3.5 w-3.5" />
-              Civic Autopilot AI Navigator
+              {t("home.badge")}
             </span>
             <h1 className="mt-5 text-4xl font-bold tracking-tight text-balance sm:text-5xl">
-              Navigate government procedures with <span className="text-primary">clarity.</span>
+              {t("home.titlePrefix")} <span className="text-primary">{t("home.titleHighlight")}</span>
             </h1>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-pretty text-muted-foreground">
-              Turn complicated government processes into clear, step-by-step roadmaps backed by verified official
-              source evidence.
+              {t("home.subtitle")}
             </p>
             <Separator className="mt-6 max-w-xs" />
             <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
-              Evidence-backed routes with official source citations &amp; real-time readiness.
+              {t("home.evidenceNote")}
             </p>
           </div>
           <img
@@ -197,7 +182,7 @@ export function HomePage() {
       </section>
 
       <section className="mt-8">
-        <h2 className="text-sm font-semibold">What procedure are you looking to navigate today?</h2>
+        <h2 className="text-sm font-semibold">{t("home.searchQuestion")}</h2>
         <form onSubmit={handleSubmit} noValidate className="mt-3 flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -207,15 +192,15 @@ export function HomePage() {
                 setQuery(e.target.value);
                 setError(null);
               }}
-              placeholder="What are you trying to do?"
-              aria-label="What procedure are you looking to navigate today?"
+              placeholder={t("home.searchPlaceholder")}
+              aria-label={t("home.searchQuestion")}
               aria-invalid={Boolean(error) || undefined}
               className="h-12 pl-10 text-base"
             />
           </div>
           <Button type="submit" disabled={createPlan.isPending} className="h-12 gap-1.5 px-5 text-base sm:w-auto">
             {createPlan.isPending && <Loader2 className="animate-spin" />}
-            Build Roadmap
+            {t("home.submitButton")}
             <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
@@ -224,24 +209,26 @@ export function HomePage() {
             {error}
           </p>
         ) : (
-          <p className="mt-2 text-xs text-muted-foreground">e.g. I want to register a small business in Mumbai</p>
+          <p className="mt-2 text-xs text-muted-foreground">{t("home.exampleHint")}</p>
         )}
       </section>
 
       <ContinueWorkingSection />
 
       <section className="mt-16 text-center">
-        <h2 className="text-2xl font-bold tracking-tight">How it works</h2>
-        <p className="mt-1 text-muted-foreground">Four simple steps from description to completion.</p>
+        <h2 className="text-2xl font-bold tracking-tight">{t("home.howItWorks.heading")}</h2>
+        <p className="mt-1 text-muted-foreground">{t("home.howItWorks.subheading")}</p>
         <div className="mt-8 grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map(({ number, icon: Icon, title, body }) => (
+          {STEPS.map(({ number, icon: Icon, key }) => (
             <div key={number} className="relative rounded-xl border bg-card p-5">
               <span className="text-3xl font-bold text-muted-foreground/25">{number}</span>
               <span className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-foreground">
                 <Icon className="h-4 w-4" />
               </span>
-              <h3 className="mt-3 font-semibold">{title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
+              <h3 className="mt-3 font-semibold">{t(`home.howItWorks.${key}.title`)}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                {t(`home.howItWorks.${key}.body`)}
+              </p>
             </div>
           ))}
         </div>

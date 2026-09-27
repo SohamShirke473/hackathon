@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ShieldAlert } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import {
@@ -41,18 +42,17 @@ function isForbidden(error: unknown) {
 }
 
 export function AdminPage() {
+  const { t } = useTranslation();
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-10">
       <header>
-        <h1 className="text-3xl font-bold tracking-tight">Admin</h1>
-        <p className="mt-1 text-base text-muted-foreground">
-          Curate scraped content and the civic source registry used by research runs.
-        </p>
+        <h1 className="text-3xl font-bold tracking-tight">{t("admin.title")}</h1>
+        <p className="mt-1 text-base text-muted-foreground">{t("admin.subtitle")}</p>
       </header>
       <Tabs defaultValue="content" className="mt-8">
         <TabsList>
-          <TabsTrigger value="content">Content</TabsTrigger>
-          <TabsTrigger value="registry">Source registry</TabsTrigger>
+          <TabsTrigger value="content">{t("admin.tabs.content")}</TabsTrigger>
+          <TabsTrigger value="registry">{t("admin.tabs.registry")}</TabsTrigger>
         </TabsList>
         <TabsContent value="content" className="mt-6">
           <ContentTab />
@@ -66,18 +66,18 @@ export function AdminPage() {
 }
 
 function Forbidden() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed bg-card px-6 py-14 text-center">
       <ShieldAlert className="size-10 text-muted-foreground" aria-hidden="true" />
-      <h2 className="mt-4 text-xl font-semibold">You don't have access to the admin panel</h2>
-      <p className="mt-1 max-w-sm text-muted-foreground">
-        This account isn't on the admin allowlist. Ask an engineer to add it if you need access.
-      </p>
+      <h2 className="mt-4 text-xl font-semibold">{t("admin.forbiddenTitle")}</h2>
+      <p className="mt-1 max-w-sm text-muted-foreground">{t("admin.forbiddenBody")}</p>
     </div>
   );
 }
 
 function ContentTab() {
+  const { t } = useTranslation();
   const [reviewed, setReviewed] = useState<"all" | "true" | "false">("all");
   const filters = { reviewed: reviewed === "all" ? undefined : reviewed === "true" };
   const list = useAdminContent(filters);
@@ -102,12 +102,12 @@ function ContentTab() {
                 reviewed === value ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {value === "all" ? "All" : value === "true" ? "Reviewed" : "Unreviewed"}
+              {value === "all" ? t("admin.filters.all") : value === "true" ? t("admin.filters.reviewed") : t("admin.filters.unreviewed")}
             </button>
           ))}
         </div>
         <ContentFormDialog
-          trigger={<Button>New content</Button>}
+          trigger={<Button>{t("admin.newContent")}</Button>}
           submitting={createContent.isPending}
           onSubmit={async (input) => {
             await createContent.mutateAsync(input);
@@ -124,25 +124,25 @@ function ContentTab() {
           </div>
         ) : list.isError ? (
           <div role="alert" className="rounded-xl border bg-card p-6">
-            <h2 className="text-lg font-semibold">We couldn't load content.</h2>
+            <h2 className="text-lg font-semibold">{t("admin.loadErrorContent")}</h2>
             <Button variant="outline" className="mt-4" onClick={() => list.refetch()}>
-              Try again
+              {t("common.tryAgain")}
             </Button>
           </div>
         ) : list.data.data.length === 0 ? (
           <p className="rounded-xl border border-dashed bg-card px-6 py-10 text-center text-muted-foreground">
-            No content rows yet.
+            {t("admin.emptyContent")}
           </p>
         ) : (
           <div className="overflow-x-auto rounded-xl border bg-card">
             <table className="w-full text-left text-sm">
               <thead className="border-b bg-muted/40 text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Title</th>
-                  <th className="px-4 py-2 font-medium">Tags</th>
-                  <th className="px-4 py-2 font-medium">Fetched</th>
-                  <th className="px-4 py-2 font-medium">Reviewed</th>
-                  <th className="px-4 py-2 font-medium">Actions</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.title")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.tags")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.fetched")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.reviewed")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -182,17 +182,17 @@ function ContentTab() {
                         disabled={reviewContent.isPending}
                       >
                         <Badge variant={row.reviewedAt ? "default" : "secondary"}>
-                          {row.reviewedAt ? "Reviewed" : "Unreviewed"}
+                          {row.reviewedAt ? t("admin.reviewedBadge") : t("admin.unreviewedBadge")}
                         </Badge>
                       </button>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-2">
                         <Button variant="outline" size="sm" onClick={() => setEditing(row)}>
-                          Edit
+                          {t("common.edit")}
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => setDeleting(row)}>
-                          Delete
+                          {t("common.delete")}
                         </Button>
                       </div>
                     </td>
@@ -220,11 +220,11 @@ function ContentTab() {
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete "{deleting?.title}"?</DialogTitle>
-            <DialogDescription>This can't be undone.</DialogDescription>
+            <DialogTitle>{t("admin.deleteContentTitle", { title: deleting?.title })}</DialogTitle>
+            <DialogDescription>{t("admin.deleteBody")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
             <Button
               variant="destructive"
               disabled={deleteContent.isPending}
@@ -236,7 +236,7 @@ function ContentTab() {
                 )
               }
             >
-              Delete
+              {t("common.delete")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -260,6 +260,7 @@ function ContentFormDialog({
   submitting: boolean;
   onSubmit: (input: { url: string; title: string; content: string; tags: string[]; fetchedAt: string }) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [url, setUrl] = useState(initial?.url ?? "");
   const [title, setTitle] = useState(initial?.title ?? "");
   const [content, setContent] = useState("");
@@ -272,7 +273,7 @@ function ContentFormDialog({
       {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{initial ? "Edit content" : "New content"}</DialogTitle>
+          <DialogTitle>{initial ? t("admin.form.editContent") : t("admin.form.newContent")}</DialogTitle>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -284,24 +285,27 @@ function ContentFormDialog({
                 url,
                 title,
                 content: content || initial?.title || "",
-                tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+                tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
                 fetchedAt,
               });
             } catch (err) {
-              setError(err instanceof Error ? err.message : "Something went wrong");
+              setError(err instanceof Error ? err.message : t("admin.form.genericError"));
             }
           }}
         >
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-content-url">URL</Label>
+            <Label htmlFor="admin-content-url">{t("admin.form.url")}</Label>
             <Input id="admin-content-url" value={url} onChange={(e) => setUrl(e.target.value)} required />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-content-title">Title</Label>
+            <Label htmlFor="admin-content-title">{t("admin.form.title")}</Label>
             <Input id="admin-content-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-content-body">Content{initial ? " (leave blank to keep unchanged)" : ""}</Label>
+            <Label htmlFor="admin-content-body">
+              {t("admin.form.content")}
+              {initial ? t("admin.form.contentUnchangedHint") : ""}
+            </Label>
             <textarea
               id="admin-content-body"
               value={content}
@@ -312,11 +316,11 @@ function ContentFormDialog({
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-content-tags">Tags (comma-separated)</Label>
+            <Label htmlFor="admin-content-tags">{t("admin.form.tags")}</Label>
             <Input id="admin-content-tags" value={tags} onChange={(e) => setTags(e.target.value)} />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-content-fetched">Fetched at</Label>
+            <Label htmlFor="admin-content-fetched">{t("admin.form.fetchedAt")}</Label>
             <Input
               id="admin-content-fetched"
               type="datetime-local"
@@ -327,9 +331,9 @@ function ContentFormDialog({
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+            <DialogClose render={<Button type="button" variant="outline" />}>{t("common.cancel")}</DialogClose>
             <Button type="submit" disabled={submitting}>
-              {initial ? "Save" : "Create"}
+              {initial ? t("common.save") : t("common.create")}
             </Button>
           </DialogFooter>
         </form>
@@ -339,6 +343,7 @@ function ContentFormDialog({
 }
 
 function RegistryTab() {
+  const { t } = useTranslation();
   const [authority, setAuthority] = useState<AdminAuthority | "all">("all");
   const list = useAdminRegistry({ authority: authority === "all" ? undefined : authority });
   const createRegistry = useCreateRegistry();
@@ -357,7 +362,7 @@ function RegistryTab() {
           onChange={(e) => setAuthority(e.target.value as AdminAuthority | "all")}
           className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <option value="all">All authorities</option>
+          <option value="all">{t("admin.allAuthorities")}</option>
           {AUTHORITIES.map((value) => (
             <option key={value} value={value}>
               {value}
@@ -365,7 +370,7 @@ function RegistryTab() {
           ))}
         </select>
         <RegistryFormDialog
-          trigger={<Button>New source</Button>}
+          trigger={<Button>{t("admin.newSource")}</Button>}
           submitting={createRegistry.isPending}
           onSubmit={async (input) => {
             await createRegistry.mutateAsync(input);
@@ -382,25 +387,25 @@ function RegistryTab() {
           </div>
         ) : list.isError ? (
           <div role="alert" className="rounded-xl border bg-card p-6">
-            <h2 className="text-lg font-semibold">We couldn't load the source registry.</h2>
+            <h2 className="text-lg font-semibold">{t("admin.loadErrorRegistry")}</h2>
             <Button variant="outline" className="mt-4" onClick={() => list.refetch()}>
-              Try again
+              {t("common.tryAgain")}
             </Button>
           </div>
         ) : list.data.data.length === 0 ? (
           <p className="rounded-xl border border-dashed bg-card px-6 py-10 text-center text-muted-foreground">
-            No sources yet.
+            {t("admin.emptyRegistry")}
           </p>
         ) : (
           <div className="overflow-x-auto rounded-xl border bg-card">
             <table className="w-full text-left text-sm">
               <thead className="border-b bg-muted/40 text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Slug</th>
-                  <th className="px-4 py-2 font-medium">URL</th>
-                  <th className="px-4 py-2 font-medium">Authority</th>
-                  <th className="px-4 py-2 font-medium">Description</th>
-                  <th className="px-4 py-2 font-medium">Actions</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.slug")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.url")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.authority")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.description")}</th>
+                  <th className="px-4 py-2 font-medium">{t("admin.table.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -419,10 +424,10 @@ function RegistryTab() {
                     <td className="px-4 py-3">
                       <div className="flex gap-2">
                         <Button variant="outline" size="sm" onClick={() => setEditing(row)}>
-                          Edit
+                          {t("common.edit")}
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => setDeleting(row)}>
-                          Delete
+                          {t("common.delete")}
                         </Button>
                       </div>
                     </td>
@@ -453,13 +458,11 @@ function RegistryTab() {
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete "{deleting?.slug}"?</DialogTitle>
-            <DialogDescription>
-              This removes it from later research runs. This can't be undone.
-            </DialogDescription>
+            <DialogTitle>{t("admin.deleteSourceTitle", { slug: deleting?.slug })}</DialogTitle>
+            <DialogDescription>{t("admin.deleteSourceBody")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
             <Button
               variant="destructive"
               disabled={deleteRegistry.isPending}
@@ -471,7 +474,7 @@ function RegistryTab() {
                 )
               }
             >
-              Delete
+              {t("common.delete")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -495,6 +498,7 @@ function RegistryFormDialog({
   submitting: boolean;
   onSubmit: (input: { slug: string; url: string; authority: AdminAuthority; description: string }) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [url, setUrl] = useState(initial?.url ?? "");
   const [authority, setAuthority] = useState<AdminAuthority>(initial?.authority ?? "official");
@@ -506,7 +510,7 @@ function RegistryFormDialog({
       {trigger && <DialogTrigger render={trigger} />}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{initial ? "Edit source" : "New source"}</DialogTitle>
+          <DialogTitle>{initial ? t("admin.form.editSource") : t("admin.form.newSource")}</DialogTitle>
         </DialogHeader>
         <form
           className="grid gap-3"
@@ -516,12 +520,12 @@ function RegistryFormDialog({
             try {
               await onSubmit({ slug, url, authority, description });
             } catch (err) {
-              setError(err instanceof Error ? err.message : "Something went wrong");
+              setError(err instanceof Error ? err.message : t("admin.form.genericError"));
             }
           }}
         >
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-registry-slug">Slug</Label>
+            <Label htmlFor="admin-registry-slug">{t("admin.form.slug")}</Label>
             <Input
               id="admin-registry-slug"
               value={slug}
@@ -532,11 +536,11 @@ function RegistryFormDialog({
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-registry-url">URL</Label>
+            <Label htmlFor="admin-registry-url">{t("admin.form.url")}</Label>
             <Input id="admin-registry-url" value={url} onChange={(e) => setUrl(e.target.value)} required />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-registry-authority">Authority</Label>
+            <Label htmlFor="admin-registry-authority">{t("admin.form.authority")}</Label>
             <select
               id="admin-registry-authority"
               value={authority}
@@ -551,7 +555,7 @@ function RegistryFormDialog({
             </select>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="admin-registry-description">Description</Label>
+            <Label htmlFor="admin-registry-description">{t("admin.form.description")}</Label>
             <textarea
               id="admin-registry-description"
               value={description}
@@ -563,9 +567,9 @@ function RegistryFormDialog({
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+            <DialogClose render={<Button type="button" variant="outline" />}>{t("common.cancel")}</DialogClose>
             <Button type="submit" disabled={submitting}>
-              {initial ? "Save" : "Create"}
+              {initial ? t("common.save") : t("common.create")}
             </Button>
           </DialogFooter>
         </form>

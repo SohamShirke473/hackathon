@@ -1,15 +1,17 @@
 import { SignInButton, SignUpButton, useAuth } from "@clerk/react";
+import { useTranslation } from "react-i18next";
 import { Outlet } from "react-router";
 import { Button } from "./ui/button.tsx";
 
 export function ProtectedRoute() {
   const { isLoaded, isSignedIn } = useAuth();
+  const { t } = useTranslation();
 
   if (!isLoaded) {
     return (
       <div className="flex flex-col items-center justify-center p-12 text-center">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent mb-3" />
-        <p className="text-sm text-muted-foreground">Checking authentication…</p>
+        <p className="text-sm text-muted-foreground">{t("protectedRoute.checkingAuth")}</p>
       </div>
     );
   }
@@ -33,17 +35,15 @@ export function ProtectedRoute() {
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
         </div>
-        <h2 className="text-xl font-semibold tracking-tight mb-2">Sign in required</h2>
-        <p className="text-sm text-muted-foreground mb-6 leading-relaxed">
-          Sign in to open your building approval roadmap and keep track of your progress.
-        </p>
+        <h2 className="text-xl font-semibold tracking-tight mb-2">{t("protectedRoute.title")}</h2>
+        <p className="text-sm text-muted-foreground mb-6 leading-relaxed">{t("protectedRoute.description")}</p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <SignInButton mode="modal">
-            <Button className="w-full sm:w-auto px-6">Sign In</Button>
+            <Button className="w-full sm:w-auto px-6">{t("protectedRoute.signIn")}</Button>
           </SignInButton>
           <SignUpButton mode="modal">
             <Button variant="outline" className="w-full sm:w-auto px-6">
-              Create Account
+              {t("protectedRoute.createAccount")}
             </Button>
           </SignUpButton>
         </div>
