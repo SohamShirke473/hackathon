@@ -230,6 +230,8 @@ export class CivicService {
       } else if (operation.type === "set_step_completed") {
         if (!graph.nodes.some((n) => n.kind === "step" && n.id === operation.stepId))
           throw new CivicError(400, "VALIDATION_ERROR", "Unknown step");
+        if (operation.completed && graph.evaluation.warnings.some(w => w.code === "SOURCE_REVIEW_ONLY"))
+          throw new CivicError(400, "SOURCE_REVIEW_ONLY", "Source extracts are not application steps and cannot be marked complete");
         graph.state.completedStepIds = toggle(
           graph.state.completedStepIds,
           operation.stepId,

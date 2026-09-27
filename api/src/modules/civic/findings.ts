@@ -219,5 +219,6 @@ export function sourceReviewGraph(plan: Plan, sources: ExtractedSource[]): Graph
     nodeIds: [],
     evidenceIds: [],
   });
+  for (const node of graph.nodes) if (node.kind === "step") node.actionable = false;
   return graph;
 }

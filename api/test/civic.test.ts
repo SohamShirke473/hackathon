@@ -633,6 +633,24 @@ test("text-only replies become a nudge instead of a crashed run", async () => {
   assert.ok(calls > 1);
 });
 
+test("source-review cards cannot be completed as application tasks", async () => {
+  const { sourceReviewGraph } = await import("../src/modules/civic/findings.ts");
+  const service = new CivicService(new MemoryStore());
+  const plan = await preparedPlan(service);
+  const graph = sourceReviewGraph(plan, [source])!;
+  assert.ok(graph.nodes.filter(n => n.kind === "step").every(n => !n.actionable));
+  assert.equal(graph.edges.length, 0);
+  const stepId = graph.nodes.find(n => n.kind === "step")!.id;
+  await service.change("alice", plan.id, r => { r.plan.graphJson = evaluate(graph); r.plan.state = "ready"; });
+  await assert.rejects(service.state("alice", plan.id, {
+    requestId: id(), expectedRevision: 1, operation: { type: "set_step_completed", stepId, completed: true },
+  }), (error: unknown) => (error as { code: string }).code === "SOURCE_REVIEW_ONLY");
+  const saved = await service.state("alice", plan.id, {
+    requestId: id(), expectedRevision: 1, operation: { type: "set_step_completed", stepId, completed: false },
+  });
+  assert.ok(!saved.graphJson.state.completedStepIds.includes(stepId));
+});
+
 test("duplicate tool-call IDs are remapped before history is built", async () => {
   const { dedupeToolCallIds } = await import("../src/modules/civic/agent.ts");
   const messages: ModelMessage[] = [

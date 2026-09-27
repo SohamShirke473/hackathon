@@ -33,7 +33,7 @@ export function RootLayout() {
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between gap-4 px-4">
           <div className="flex items-center gap-6">
-            <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
+            <Link to="/" aria-label="CivicPath home" className="flex items-center gap-2 font-semibold tracking-tight">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                 <Map className="h-4 w-4" />
               </span>
@@ -104,6 +104,12 @@ export function RootLayout() {
               ))}
           </div>
         </div>
+        <nav aria-label="Mobile navigation" className="grid grid-cols-4 gap-1 border-t px-2 py-2 text-center sm:hidden">
+          <NavLink to="/" end className={navLinkClass}>Home</NavLink>
+          <NavLink to="/explore" className={navLinkClass}>Explore</NavLink>
+          <NavLink to="/plans" className={navLinkClass}>My Tasks</NavLink>
+          <NavLink to="/resources" className={navLinkClass}>Resources</NavLink>
+        </nav>
       </header>
       <main className="w-full min-w-0">
         <Outlet />

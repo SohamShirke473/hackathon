@@ -55,7 +55,7 @@ const STATUS: Record<StepStatusKey, Omit<StepStatus, 'key'>> = {
     solid: 'bg-primary text-primary-foreground',
   },
   prepare: {
-    label: 'Gather documents',
+    label: 'Prerequisites first',
     icon: FileText,
     badge: 'bg-primary/10 text-primary',
     border: 'border-primary/40 border-dashed',
@@ -95,6 +95,11 @@ export function stepStatus(evaluated: EvaluatedStep | undefined): StepStatus {
   }
   return { key, ...STATUS[key], ...(key === 'unknown' && evaluated?.unresolvedConditionIds.length
     ? { label: 'Needs your answer' } : {}) };
+}
+
+/** Completion records personal progress; source extracts are not procedure tasks. */
+export function canCompleteStep(step: StepNode, evaluated: EvaluatedStep | undefined, sourceReview = false): boolean {
+  return !sourceReview && step.actionable && evaluated?.applicability === 'applicable' && evaluated.readiness === 'ready' && evaluated.trafficLight === 'READY';
 }
 
 export const STATUS_LEGEND = (['ready', 'prepare', 'blocked', 'unknown', 'done', 'notNeeded'] as const).map((key) => ({
