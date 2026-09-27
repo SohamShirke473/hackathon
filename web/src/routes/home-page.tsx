@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useCreatePlan, usePlans } from "@/features/plans/hooks.ts";
 import { timeAgo } from "@/features/plans/plan-view.ts";
 import type { PlanSummary } from "@/lib/api/types.ts";
+import homeHeroSection from "@/assets/home_hero_section.png";
 
 const STEPS = [
   {
@@ -49,17 +50,6 @@ const STEPS = [
     body: "Follow the steps, track progress and be prepared.",
   },
 ];
-
-function BuildingIllustration({ className }: { className?: string }) {
-  return (
-    <div className={cn("relative flex h-40 w-56 items-end justify-center", className)}>
-      <div className="absolute inset-0 rounded-full bg-primary/10 blur-2xl" />
-      <TreePine className="absolute bottom-2 left-4 h-16 w-16 text-primary/25" strokeWidth={1.25} />
-      <TreePine className="absolute right-6 bottom-0 h-11 w-11 text-primary/20" strokeWidth={1.25} />
-      <Landmark className="relative h-32 w-32 text-foreground/80" strokeWidth={1.1} />
-    </div>
-  );
-}
 
 function isPending(plan: PlanSummary): boolean {
   if (plan.state === "draft") return true;
@@ -197,7 +187,12 @@ export function HomePage() {
               Evidence-backed routes with official source citations &amp; real-time readiness.
             </p>
           </div>
-          <BuildingIllustration className="mx-auto hidden sm:flex" />
+          <img
+            src={homeHeroSection}
+            alt=""
+            aria-hidden="true"
+            className="mx-auto hidden h-60 w-110 object-contain sm:flex"
+          />
         </div>
       </section>
 
