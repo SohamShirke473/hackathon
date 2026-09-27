@@ -1,5 +1,5 @@
 import { SignInButton, SignUpButton, UserButton, useAuth } from "@clerk/react";
-import { Map, Monitor, Moon, Sun } from "lucide-react";
+import { Bell, Map, MapPin, Monitor, Moon, Sun } from "lucide-react";
 import { useEffect } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { setTokenGetter } from "@/lib/api/auth-token.ts";
@@ -37,38 +37,38 @@ export function RootLayout() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                 <Map className="h-4 w-4" />
               </span>
-              <span className="hidden sm:inline">Civic Roadmap</span>
+              <span className="hidden sm:inline">CivicPath</span>
             </Link>
-            <nav aria-label="Main" className="flex items-center gap-1">
+            <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
               <NavLink to="/" end className={navLinkClass}>
                 Home
               </NavLink>
+              <NavLink to="/explore" className={navLinkClass}>
+                Explore
+              </NavLink>
               <NavLink to="/plans" className={navLinkClass}>
-                Plans
+                My Tasks
+              </NavLink>
+              <NavLink to="/resources" className={navLinkClass}>
+                Resources
               </NavLink>
             </nav>
           </div>
 
           <div className="flex items-center gap-2">
-            {isLoaded &&
-              (isSignedIn ? (
-                <UserButton />
-              ) : (
-                <>
-                  <SignInButton mode="modal">
-                    <Button size="sm" variant="ghost">
-                      Sign in
-                    </Button>
-                  </SignInButton>
-                  <SignUpButton mode="modal">
-                    <Button size="sm">Sign up</Button>
-                  </SignUpButton>
-                </>
-              ))}
+            <span className="hidden items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground md:inline-flex">
+              <MapPin className="h-3.5 w-3.5" />
+              Mumbai, MH
+            </span>
+
+            <Button variant="ghost" size="icon" className="relative size-9" aria-label="Notifications">
+              <Bell />
+              <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive" />
+            </Button>
 
             <DropdownMenu>
               <DropdownMenuTrigger
-                render={<Button variant="ghost" size="icon" className="size-11" aria-label="Choose theme" />}
+                render={<Button variant="ghost" size="icon" className="size-9" aria-label="Choose theme" />}
               >
                 {resolvedTheme === "dark" ? <Moon /> : <Sun />}
               </DropdownMenuTrigger>
@@ -86,6 +86,22 @@ export function RootLayout() {
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {isLoaded &&
+              (isSignedIn ? (
+                <UserButton />
+              ) : (
+                <>
+                  <SignInButton mode="modal">
+                    <Button size="sm" variant="ghost">
+                      Sign in
+                    </Button>
+                  </SignInButton>
+                  <SignUpButton mode="modal">
+                    <Button size="sm">Sign up</Button>
+                  </SignUpButton>
+                </>
+              ))}
           </div>
         </div>
       </header>
