@@ -12,9 +12,11 @@ import {
   timestamp,
   uuid,
   varchar,
+  vector,
 } from "drizzle-orm/pg-core";
 import type { Roadmap } from "../modules/health/knowledge/knowledge.types.ts";
 import type { RecordState } from "../modules/civic/store.ts";
+import type { ExtractedSource } from "../modules/civic/graph.ts";
 
 export const plans = pgTable(
   "plans",
@@ -96,3 +98,35 @@ export const civicSourceCache = pgTable("civic_source_cache", {
   payload: jsonb("payload").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+// Public extracted sources only: no plan IDs, user queries, answers or generated claims.
+export const civicRagDocuments = pgTable("civic_rag_documents", {
+  id: text("id").primaryKey(),
+  url: text("url").notNull(),
+  source: jsonb("source").$type<ExtractedSource>().notNull(),
+  embeddingModel: text("embedding_model").notNull(),
+  status: text("status").$type<"pending" | "ready" | "failed">().notNull().default("pending"),
+  eventId: uuid("event_id").notNull().defaultRandom(),
+  dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+  indexedAt: timestamp("indexed_at", { withTimezone: true }),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  error: text("error"),
+}, table => [
+  index("civic_rag_documents_url_fetched").on(table.url, table.fetchedAt),
+  index("civic_rag_documents_dispatch").on(table.status, table.dispatchedAt),
+  check("civic_rag_documents_status", sql`${table.status} in ('pending','ready','failed')`),
+]);
+
+export const civicRagChunks = pgTable("civic_rag_chunks", {
+  id: text("id").primaryKey(),
+  documentId: text("document_id").notNull().references(() => civicRagDocuments.id, { onDelete: "cascade" }),
+  passageId: text("passage_id").notNull(),
+  ordinal: integer("ordinal").notNull(),
+  content: text("content").notNull(),
+  embedding: vector("embedding", { dimensions: 1024 }).notNull(),
+}, table => [
+  unique("civic_rag_chunks_document_passage").on(table.documentId, table.passageId),
+  index("civic_rag_chunks_document").on(table.documentId),
+  index("civic_rag_chunks_embedding").using("hnsw", table.embedding.op("vector_cosine_ops")),
+]);

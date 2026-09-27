@@ -5,6 +5,8 @@ import { z } from "zod";
 import { CivicError, fingerprint, now } from "./domain.ts";
 import type { ExtractedSource } from "./graph.ts";
 import sites from "./sites.json" with { type: "json" };
+import type { KnowledgeResult } from "./rag.ts";
+import { logger } from "../../config/logger.ts";
 
 export { sites };
 export type Site = (typeof sites)[number];
@@ -13,6 +15,7 @@ export interface Retrieval {
   registry(): Promise<Site[]>;
   search(query: string, domains: string[], signal: AbortSignal): Promise<SearchHit[]>;
   extract(url: string, signal: AbortSignal): Promise<ExtractedSource>;
+  searchKnowledge?(query: string, signal: AbortSignal): Promise<KnowledgeResult>;
 }
 export function publicAddress(address: string): boolean {
   if (isIP(address) === 6) return /^[23]/.test(address) && !address.toLowerCase().startsWith("2001:db8");
@@ -102,8 +105,21 @@ export function modelFacingSource(source: ExtractedSource, maxChars: number): Ex
 }
 export class WebRetrieval implements Retrieval {
   constructor(
-    private config: { exaKey?: string; firecrawlKey?: string; databaseUrl?: string; maxPdfPages?: number },
+    private config: {
+      exaKey?: string; firecrawlKey?: string; databaseUrl?: string; maxPdfPages?: number; cacheTtlHours?: number;
+      knowledge?: { remember(source: ExtractedSource): Promise<void>; search(query: string, signal?: AbortSignal): Promise<KnowledgeResult> };
+    },
   ) {}
+  private async remember(source: ExtractedSource) {
+    try { await this.config.knowledge?.remember(source); }
+    catch {
+      // The URL cache remains durable and can be backfilled. Indexing must not hide readable evidence.
+      logger.warn("RAG enqueue unavailable; extracted source remains in the URL cache");
+    }
+  }
+  async searchKnowledge(query: string, signal: AbortSignal): Promise<KnowledgeResult> {
+    return this.config.knowledge?.search(query, signal) ?? { sources: [], matches: [] };
+  }
   async registry(): Promise<Site[]> {
     if (!this.config.databaseUrl)
       throw new CivicError(503, "DATABASE_NOT_CONFIGURED", "Source registry requires PostgreSQL");
@@ -148,14 +164,20 @@ export class WebRetrieval implements Retrieval {
     const maxPdfPages = this.config.maxPdfPages ?? 10;
     const url = await publicUrl(raw),
       cacheKey = fingerprint({ url, parser: `firecrawl-v2-pdf${maxPdfPages}`, maxChars: 40000 });
-    if (!this.config.firecrawlKey)
-      throw new CivicError(503, "FIRECRAWL_NOT_CONFIGURED", "FIRECRAWL_API_KEY is not configured");
     const sql = this.config.databaseUrl ? neon(this.config.databaseUrl) : null;
     if (sql) {
       const cached =
         await sql`select payload from civic_source_cache where cache_key=${cacheKey} and expires_at>now()`;
-      if (cached[0]) return cached[0].payload as ExtractedSource;
+      if (cached[0]) {
+        const source = cached[0].payload as ExtractedSource;
+        if (source.retrievedAt && Date.parse(source.retrievedAt) + (this.config.cacheTtlHours ?? 24) * 3_600_000 > Date.now()) {
+          await this.remember(source);
+          return source;
+        }
+      }
     }
+    if (!this.config.firecrawlKey)
+      throw new CivicError(503, "FIRECRAWL_NOT_CONFIGURED", "FIRECRAWL_API_KEY is not configured");
     const body = await post(
       "https://api.firecrawl.dev/v2/scrape",
       this.config.firecrawlKey,
@@ -165,7 +187,7 @@ export class WebRetrieval implements Retrieval {
         onlyMainContent: true,
         timeout: 45000,
         parsers: [{ type: "pdf", maxPages: maxPdfPages }],
-        maxAge: 86400000,
+        maxAge: (this.config.cacheTtlHours ?? 24) * 3_600_000,
       },
       signal,
     );
@@ -233,7 +255,8 @@ export class WebRetrieval implements Retrieval {
       error: null,
     };
     if (sql)
-      await sql`insert into civic_source_cache(cache_key,payload,expires_at) values(${cacheKey},${JSON.stringify(source)}::jsonb,now()+interval '1 day') on conflict(cache_key) do update set payload=excluded.payload,expires_at=excluded.expires_at`;
+      await sql`insert into civic_source_cache(cache_key,payload,expires_at) values(${cacheKey},${JSON.stringify(source)}::jsonb,now()+(${this.config.cacheTtlHours ?? 24} * interval '1 hour')) on conflict(cache_key) do update set payload=excluded.payload,expires_at=excluded.expires_at`;
+    await this.remember(source);
     return source;
   }
 }

@@ -444,7 +444,14 @@ export class CivicService {
     return this.change(current.owner, planId, (r) => {
       const x = r.runs[runId];
       if (terminal(x.run)) throw new CivicError(409, "RUN_INACTIVE", "Run is inactive");
-      if (!x.sources.some((s) => s.id === source.id)) x.sources.push(source);
+      const existing = x.sources.find(s => s.id === source.id);
+      if (!existing) x.sources.push(source);
+      else if (existing.versionId === source.versionId) {
+        // A later RAG lookup may find different passages in the same saved version.
+        existing.excerpts = [...new Map([...source.excerpts, ...existing.excerpts]
+          .filter(excerpt => existing.markdown.includes(excerpt.text))
+          .map(excerpt => [excerpt.id, excerpt])).values()].slice(0, 24);
+      }
       x.run.progress.sourcesExtracted = x.sources.filter((s) => s.extractionStatus !== "failed").length;
       x.run.progress.sourcesFailed = x.sources.filter((s) => s.extractionStatus === "failed").length;
     });
@@ -463,6 +470,20 @@ export class CivicService {
       return true;
     });
   }
+  /** Drafts are replayable events, never completed conversation history. */
+  async publishAnswer(planId: string, runId: string, text: string) {
+    const current = await this.workerRecord(planId, runId);
+    return this.change(current.owner, planId, (r) => {
+      const x = r.runs[runId];
+      if (terminal(x.run) || x.run.intent !== "ask" || r.plan.activeRunId !== runId)
+        conflict("RUN_INACTIVE");
+      const message: UIMessage = {
+        id: runId, role: "assistant", parts: [{ type: "text", text }],
+        metadata: { runId, createdAt: now(), completionState: "streaming", sourceIds: [], evidenceIds: [] },
+      };
+      addEvent(x, "message", message);
+    });
+  }
   async finish(
     planId: string,
     runId: string,
@@ -473,6 +494,7 @@ export class CivicService {
       resolution?: Run["resolution"];
       explanation?: Explanation;
       intakeQuestions?: IntakeQuestion[];
+      evidenceIds?: string[];
     },
   ) {
     const current = await this.workerRecord(planId, runId);
@@ -545,7 +567,7 @@ export class CivicService {
         x.run.explanationId = result.explanation.id;
       }
       const message: UIMessage = {
-        id: id(),
+        id: x.run.intent === "ask" ? runId : id(),
         role: "assistant",
         parts: [
           { type: "text", text: result.text },
@@ -558,7 +580,8 @@ export class CivicService {
           createdAt: now(),
           completionState: "complete",
           sourceIds: x.sources.filter((s) => s.extractionStatus !== "failed").map((s) => s.id),
-          evidenceIds: result.graph?.evidence.map((e) => e.id) ?? [],
+          evidenceIds: result.graph?.evidence.map((e) => e.id) ??
+            (result.evidenceIds ?? []).filter(eid => r.plan.graphJson.evidence.some(e => e.id === eid)),
         },
       };
       r.messages.push(message);

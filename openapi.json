@@ -432,6 +432,38 @@
         }
       }
     },
+    "/api/plans/{planId}/chat-stream": {
+      "parameters": [{ "$ref": "#/components/parameters/PlanId" }],
+      "post": {
+        "operationId": "streamPlanChat",
+        "tags": ["Chat"],
+        "summary": "Queue and stream a saved-plan follow-up answer",
+        "description": "Accepts ChatInput with intent ask only. Inngest owns generation and grounding checks. Returns the AI SDK UI-message SSE protocol: start, replaceable data-answer snapshots, message-metadata, transient data-run status, finish and DONE. Draft answers are provisional until completion. Ownership, revision and idempotency checks apply before streaming. Disconnecting does not cancel the run. Shared RAG and web retrieval are not queried for follow-up chat.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatInput" } } } },
+        "responses": {
+          "200": { "description": "AI SDK UI-message event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "429": { "$ref": "#/components/responses/Error429" }
+        }
+      },
+      "get": {
+        "operationId": "resumePlanChat",
+        "tags": ["Chat"],
+        "summary": "Reconnect to an existing owned follow-up answer",
+        "description": "Replays the latest answer snapshot and continues until completion. Accepts completed ask runs too; never starts a new run.",
+        "parameters": [{ "name": "runId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "AI SDK UI-message event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "429": { "$ref": "#/components/responses/Error429" }
+        }
+      }
+    },
     "/api/plans/{planId}/chat": {
       "parameters": [
         {

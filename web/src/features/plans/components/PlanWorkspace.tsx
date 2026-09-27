@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ListChecks, Network, Pencil } from 'lucide-react';
+import { AlertTriangle, ListChecks, Network } from 'lucide-react';
 
 import { Button } from '@/components/ui/button.tsx';
 import { Progress } from '@/components/ui/progress.tsx';
@@ -29,7 +29,9 @@ export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswe
   const graph = plan.graphJson;
   const messages = useMessages(plan.id);
   const result = [...(messages.data?.data ?? [])].reverse().find(message =>
-    message.role === 'assistant' && message.metadata?.evidenceIds?.some(id => graph.evidence.some(e => e.id === id))
+    // Streaming follow-ups use the run ID as their message ID; keep the research summary separate.
+    message.role === 'assistant' && message.id !== message.metadata?.runId &&
+    message.metadata?.evidenceIds?.some(id => graph.evidence.some(e => e.id === id))
   );
   const view = useMemo(() => buildPlanView(graph), [graph]);
   const [mode, setMode] = useState<ViewMode>('map');
@@ -80,9 +82,6 @@ export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswe
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PlanChat planId={plan.id} graph={graph} />
-          <Button variant="outline" className="h-11" onClick={() => onEditAnswers()}>
-            <Pencil /> Change answers
-          </Button>
           <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)}>
             <TabsList className="h-11" aria-label="How to show the steps">
               <TabsTrigger value="map" className="px-3">

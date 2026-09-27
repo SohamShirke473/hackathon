@@ -14,6 +14,8 @@ The API is documented in the root [openapi.json](../openapi.json) and [openapi.y
 
 ## Data and execution
 
+Optional PostgreSQL RAG uses `voyage/voyage-4-lite` embeddings through AI Gateway, exact passage citations and Inngest indexing. See [RAG setup, caching and operations](./RAG.md). This adds a separate embedding model; generation continues using the shared reasoning model.
+
 `civic_plan_runtime` is a bounded JSONB aggregate for atomic plan/run/event/state/message/snapshot commits using optimistic revisions. It synchronizes with the existing `plans` table. Source registry and extraction cache are separate tables. Legacy plans are preserved but not silently imported as verified civic data. Histories are capped at 40 runs/plan, 100 replay events/run and 8 MB/plan; normalize history storage and implement SQL pagination before large-scale use.
 
 **Do not blindly run historical `db:migrate`: migration 0001 drops Todos.** The additive `db:civic:setup` applies `0002_civic_runtime.sql` idempotently without rewriting historical migration records. Reconcile the database's existing migration history before returning to general migration commands.

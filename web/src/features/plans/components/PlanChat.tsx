@@ -1,81 +1,277 @@
-import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Loader2, MessageCircle, SendHorizontal, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from "react"
+import { useChat } from "@ai-sdk/react"
+import { DefaultChatTransport, type UIMessage as SdkMessage } from "ai"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  ExternalLink,
+  Loader2,
+  MessageCircle,
+  SendHorizontal,
+  Sparkles,
+  Square,
+} from "lucide-react"
+import { Button } from "@/components/ui/button.tsx"
+import { Label } from "@/components/ui/label.tsx"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet.tsx"
+import { cn } from "@/lib/utils.ts"
+import { env } from "@/env.ts"
+import { plansApi } from "@/lib/api/client.ts"
+import { getSessionToken } from "@/lib/api/auth-token.ts"
+import type { Graph, UIMessage } from "@/lib/api/types.ts"
+import { planKeys } from "../hooks.ts"
+import { ChatMarkdown } from "./ChatMarkdown.tsx"
+import { mockChatResponse } from "@/lib/api/mock/chat-stream.ts"
 
-import { Button } from '@/components/ui/button.tsx';
-import { Label } from '@/components/ui/label.tsx';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet.tsx';
-import { cn } from '@/lib/utils.ts';
-import type { Graph, UIMessage } from '@/lib/api/types.ts';
-import { useAskQuestion, useMessages } from '../hooks.ts';
-
+type ChatMessage = SdkMessage<
+  UIMessage["metadata"],
+  {
+    answer: { text: string; state: string }
+    run: { runId: string; stage: string }
+  }
+>
 const SUGGESTIONS = [
-  'What should I do first?',
-  'Which documents do I need?',
-  'Why is step 3 blocked?',
-  'How much will it cost?',
-];
-
+  "What should I do first?",
+  "Which documents do I need?",
+  "Which official website should I use?",
+  "How much will it cost?",
+]
 interface PlanChatProps {
-  planId: string;
-  graph: Graph;
+  planId: string
+  graph: Graph
 }
 
-/** "Ask about this plan" assistant, opened from the plan header. */
 export function PlanChat({ planId, graph }: PlanChatProps) {
-  const [open, setOpen] = useState(false);
-
+  const [open, setOpen] = useState(false)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger render={<Button className="h-11" />}>
         <MessageCircle /> Ask a question
       </SheetTrigger>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-        <SheetHeader className="border-b p-4 pr-12">
+      <SheetContent
+        side="right"
+        className="min-h-0 gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[640px]"
+      >
+        <SheetHeader className="shrink-0 border-b p-5 pr-12">
           <SheetTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="size-4 text-primary" aria-hidden="true" /> Ask about this plan
+            <Sparkles className="size-4 text-primary" /> Ask about this plan
           </SheetTitle>
           <SheetDescription>
-            Answers use only this plan’s steps and sources. For legal advice, contact the office.
+            Answers use this plan’s saved steps and sources. Live drafts are
+            checked before they are finalized.
           </SheetDescription>
         </SheetHeader>
-        {open && <ChatBody planId={planId} graph={graph} />}
+        {open && <LoadChat planId={planId} graph={graph} />}
       </SheetContent>
     </Sheet>
-  );
+  )
 }
 
-function ChatBody({ planId, graph }: PlanChatProps) {
-  const messages = useMessages(planId);
-  const ask = useAskQuestion(planId);
-  const [draft, setDraft] = useState('');
-  const endRef = useRef<HTMLDivElement>(null);
-  const list = messages.data?.data ?? [];
+function LoadChat(props: PlanChatProps) {
+  const history = useQuery({
+    queryKey: ["chat-history", props.planId],
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const [plan, messages] = await Promise.all([
+        plansApi.getPlan(props.planId),
+        plansApi.listMessages(props.planId),
+      ])
+      const run = plan.activeRunId
+        ? await plansApi.getRun(props.planId, plan.activeRunId)
+        : null
+      return {
+        messages: messages.data as ChatMessage[],
+        activeRunId: run?.intent === "ask" ? run.id : null,
+      }
+    },
+  })
+  if (history.isPending || history.isFetching)
+    return (
+      <p className="p-5 text-sm text-muted-foreground">Loading conversation…</p>
+    )
+  if (history.isError)
+    return (
+      <div role="alert" className="p-5">
+        Could not load the conversation.{" "}
+        <Button variant="outline" onClick={() => void history.refetch()}>
+          Retry
+        </Button>
+      </div>
+    )
+  return (
+    <ChatBody
+      {...props}
+      initialMessages={history.data.messages}
+      activeRunId={history.data.activeRunId}
+    />
+  )
+}
 
+function ChatBody({
+  planId,
+  graph,
+  initialMessages,
+  activeRunId,
+}: PlanChatProps & {
+  initialMessages: ChatMessage[]
+  activeRunId: string | null
+}) {
+  const queryClient = useQueryClient()
+  const [runId, setRunId] = useState(activeRunId)
+  const [stage, setStage] = useState(activeRunId ? "queued" : "")
+  const [draft, setDraft] = useState("")
+  const [actionError, setActionError] = useState("")
+  const [stopping, setStopping] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const followBottom = useRef(true)
+  const [transport] = useState(
+    () =>
+      new DefaultChatTransport<ChatMessage>({
+        api: `${env.VITE_API_URL.replace(/\/$/, "")}/api/plans/${encodeURIComponent(planId)}/chat-stream`,
+        headers: async () => {
+          const token = await getSessionToken()
+          return token
+            ? { Authorization: `Bearer ${token}` }
+            : ({} as Record<string, string>)
+        },
+        prepareSendMessagesRequest: async ({ messages }) => {
+          const message = messages.at(-1)!
+          const plan = await plansApi.getPlan(planId)
+          return {
+            body: {
+              requestId: crypto.randomUUID(),
+              expectedRevision: plan.revision,
+              intent: "ask",
+              message: {
+                id: message.id,
+                role: "user",
+                parts: [
+                  {
+                    type: "text",
+                    text: message.parts
+                      .filter((p) => p.type === "text")
+                      .map((p) => p.text)
+                      .join("\n"),
+                  },
+                ],
+              },
+            },
+          }
+        },
+        prepareReconnectToStreamRequest: ({ api, body }) => ({
+          api: `${api}?runId=${encodeURIComponent(String(body?.runId ?? activeRunId ?? ""))}`,
+        }),
+        fetch: async (input, init) => {
+          if (plansApi.isMock)
+            return mockChatResponse(
+              planId,
+              init?.method === "POST"
+                ? JSON.parse(String(init.body))
+                : (new URL(String(input)).searchParams.get("runId") ?? "")
+            )
+          const response = await fetch(input, init)
+          if (!response.ok) {
+            const body = (await response.json().catch(() => null)) as {
+              message?: string
+            } | null
+            throw new Error(
+              body?.message ?? `Chat request failed (${response.status}).`
+            )
+          }
+          return response
+        },
+      })
+  )
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: planKeys.messages(planId) })
+    void queryClient.invalidateQueries({ queryKey: planKeys.detail(planId) })
+  }
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    error,
+    resumeStream,
+    stop,
+  } = useChat<ChatMessage>({
+    id: planId,
+    messages: initialMessages,
+    transport,
+    resume: Boolean(activeRunId),
+    generateId: () => crypto.randomUUID(),
+    onData: (part) => {
+      if (part.type === "data-run") {
+        setRunId(part.data.runId)
+        setStage(part.data.stage)
+      }
+    },
+    onFinish: ({ isDisconnect, isError }) => {
+      if (!isDisconnect && !isError) setRunId(null)
+      refresh()
+    },
+    onError: refresh,
+  })
+  const busy = status === "submitted" || status === "streaming"
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [list.length, ask.isPending]);
-
+    if (followBottom.current && scrollRef.current)
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+  }, [messages, stage, busy])
   const send = (text: string) => {
-    const question = text.trim();
-    if (!question || ask.isPending) return;
-    setDraft('');
-    ask.mutate(question);
-  };
-
+    if (!text.trim() || busy || stopping) return
+    setDraft("")
+    setActionError("")
+    setStage("queued")
+    followBottom.current = true
+    void sendMessage({ text: text.trim() })
+  }
+  const cancel = async () => {
+    setStopping(true)
+    try {
+      if (runId) await plansApi.cancelRun(planId, runId)
+      await stop()
+      setRunId(null)
+      setMessages((list) =>
+        list.filter((m) => m.metadata?.completionState !== "streaming")
+      )
+      refresh()
+    } catch (e) {
+      setActionError(
+        e instanceof Error ? e.message : "Could not stop the answer."
+      )
+    } finally {
+      setStopping(false)
+    }
+  }
   return (
     <>
-      <div className="flex-1 overflow-y-auto p-4" aria-live="polite" aria-busy={ask.isPending}>
-        {messages.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading conversation…</p>
-        ) : list.length === 0 ? (
+      <div
+        ref={scrollRef}
+        className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-5"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          followBottom.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 100
+        }}
+      >
+        {!messages.length && (
           <div>
-            <p className="text-sm text-muted-foreground">Try one of these:</p>
-            <ul className="mt-3 space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Ask about the next step, documents, or official links.
+            </p>
+            <ul className="mt-4 space-y-2">
               {SUGGESTIONS.map((s) => (
                 <li key={s}>
                   <Button
                     variant="outline"
-                    className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
+                    className="h-auto min-h-11 w-full justify-start py-2 text-left whitespace-normal"
                     onClick={() => send(s)}
                   >
                     {s}
@@ -84,31 +280,48 @@ function ChatBody({ planId, graph }: PlanChatProps) {
               ))}
             </ul>
           </div>
-        ) : (
-          <ol className="space-y-4">
-            {list.map((m) => (
-              <MessageBubble key={m.id} message={m} graph={graph} />
-            ))}
-            {ask.isPending && (
-              <li className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Looking through your plan…
-              </li>
-            )}
-          </ol>
         )}
-        {ask.isError && (
-          <p role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-            {ask.error.message} Your question was not answered — please try again.
+        <ol className="space-y-5">
+          {messages.map((message) => (
+            <MessageBubble key={message.id} message={message} graph={graph} />
+          ))}
+        </ol>
+        {busy && (
+          <p
+            role="status"
+            className="mt-4 flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <Loader2 className="size-3.5 animate-spin" />
+            {stage === "validating"
+              ? "Checking this draft against saved sources…"
+              : stage === "queued"
+                ? "Waiting for the assistant…"
+                : "Writing a draft from your plan…"}
           </p>
         )}
-        <div ref={endRef} />
+        {(error || actionError) && (
+          <div
+            role="alert"
+            className="mt-4 rounded-lg border border-destructive/30 p-3 text-sm"
+          >
+            <p>{actionError || error?.message}</p>
+            {runId && (
+              <Button
+                variant="outline"
+                className="mt-2"
+                onClick={() => void resumeStream({ body: { runId } })}
+              >
+                Reconnect to answer
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-
       <form
-        className="border-t p-3"
+        className="shrink-0 border-t bg-background p-4"
         onSubmit={(e) => {
-          e.preventDefault();
-          send(draft);
+          e.preventDefault()
+          send(draft)
         }}
       >
         <Label htmlFor="chat-input" className="sr-only">
@@ -119,63 +332,122 @@ function ChatBody({ planId, graph }: PlanChatProps) {
             id="chat-input"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                send(draft);
-              }
-            }}
             rows={2}
             maxLength={8000}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault()
+                send(draft)
+              }
+            }}
             placeholder="Ask about a step, documents or fees…"
-            className="min-h-11 flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="max-h-40 min-h-12 min-w-0 flex-1 resize-y rounded-xl border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          <Button type="submit" size="icon" className="size-11" disabled={!draft.trim() || ask.isPending} aria-label="Send question">
-            <SendHorizontal />
-          </Button>
+          {busy ? (
+            <Button
+              type="button"
+              size="icon"
+              className="size-11 shrink-0"
+              disabled={!runId || stopping}
+              onClick={() => void cancel()}
+              aria-label="Stop answer"
+            >
+              <Square className="size-4" />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="icon"
+              className="size-11 shrink-0"
+              disabled={!draft.trim() || stopping}
+              aria-label="Send question"
+            >
+              <SendHorizontal />
+            </Button>
+          )}
         </div>
-        <p className="mt-1.5 text-xs text-muted-foreground">Enter to send · Shift + Enter for a new line</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Enter to send · Shift + Enter for a new line
+        </p>
       </form>
     </>
-  );
+  )
 }
 
-function MessageBubble({ message, graph }: { message: UIMessage; graph: Graph }) {
-  const isUser = message.role === 'user';
-  const text = message.parts.map((p) => p.text).join('\n');
-  const sources = message.metadata.evidenceIds
-    .map((id) => graph.evidence.find((e) => e.id === id))
-    .filter((e) => e !== undefined);
-
+function MessageBubble({
+  message,
+  graph,
+}: {
+  message: ChatMessage
+  graph: Graph
+}) {
+  const isUser = message.role === "user"
+  const streamed = message.parts.find((p) => p.type === "data-answer")
+  const text =
+    streamed?.data.text ??
+    message.parts
+      .filter((p) => p.type === "text")
+      .map((p) => p.text)
+      .join("\n")
+  const sources = [
+    ...new Map(
+      (message.metadata?.evidenceIds ?? [])
+        .map((id) => graph.evidence.find((e) => e.id === id))
+        .filter((e) => e !== undefined)
+        .map((e) => [e.sourceUrl, e])
+    ).values(),
+  ]
+  if (!text) return null
   return (
-    <li className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}>
-      <span className="sr-only">{isUser ? 'You said:' : 'Assistant said:'}</span>
+    <li
+      className={cn(
+        "flex min-w-0 flex-col",
+        isUser ? "items-end" : "items-start"
+      )}
+    >
+      <span className="mb-1.5 text-xs font-medium text-muted-foreground">
+        {isUser ? "You" : "Plan assistant"}
+      </span>
       <div
         className={cn(
-          'max-w-[90%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
-          isUser ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md border bg-card'
+          "max-w-full min-w-0 rounded-2xl px-4 py-3 text-sm [overflow-wrap:anywhere]",
+          isUser
+            ? "max-w-[90%] rounded-br-md bg-primary whitespace-pre-wrap text-primary-foreground"
+            : "w-full rounded-bl-md border bg-card"
         )}
       >
-        {text}
+        {isUser ? text : <ChatMarkdown text={text} />}
+        {streamed?.data.state === "streaming" && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Draft · source check pending
+          </p>
+        )}
       </div>
       {sources.length > 0 && (
-        <ul className="mt-1.5 flex max-w-[90%] flex-wrap gap-1.5" aria-label="Sources">
+        <ul
+          className="mt-2 flex max-w-full flex-wrap gap-2"
+          aria-label="Sources"
+        >
           {sources.map((ev) => (
-            <li key={ev.id}>
+            <li key={ev.sourceUrl} className="max-w-full min-w-0">
               <a
                 href={ev.sourceUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 title={ev.sourceTitle}
-                className="inline-flex max-w-64 items-center gap-1 rounded-full border bg-background px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+                className="inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground"
               >
-                <span className="truncate">{ev.sourceTitle}</span>
-                <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{ev.sourceTitle}</span>
+                <ExternalLink className="size-3 shrink-0" />
               </a>
             </li>
           ))}
         </ul>
       )}
     </li>
-  );
+  )
 }

@@ -443,6 +443,89 @@ const finding = () => ({
   unknowns: ["Documents and fees are not verified."],
 });
 
+test("RAG evidence reaches the model and graph with no speculative web calls; replay reuses lookup", async () => {
+  const env = loadEnv(); const previous = env.RAG_ENABLED; env.RAG_ENABLED = true;
+  try {
+    const service = new CivicService(new MemoryStore());
+    let { plan } = await prepare(service, { questions: [] });
+    plan = await edit(service, plan, { type: "confirm" });
+    const accepted = await service.start("alice", plan.id, input(plan, "generate"));
+    const source = findingSource();
+    const passage = sourcePassages(source)[0];
+    source.excerpts = [{ id: passage.id, text: passage.text, section: null, page: null }];
+    let lookups = 0;
+    const retrieval = {
+      registry: async () => [],
+      search: async () => { throw new Error("RAG hit should avoid speculative searches"); },
+      extract: async (): Promise<ExtractedSource> => { throw new Error("No extraction needed"); },
+      searchKnowledge: async () => { lookups++; return { sources: [source], matches: [{
+        sourceId: source.id, passageId: passage.id, text: passage.text, similarity: 0.9,
+      }] }; },
+    };
+    const model: ModelDriver = { decide: async (messages, _signal, mode) => {
+      if (mode === "verify") return decision("verify", { supported: true, reasons: [] });
+      assert.match(JSON.stringify(messages), /initialKnowledge/);
+      assert.match(JSON.stringify(messages), new RegExp(passage.id));
+      return decision("submitFindings", finding());
+    } };
+    const memo = new Map<string, unknown>();
+    const durable = async <T>(key: string, task: () => Promise<T>): Promise<T> => {
+      if (!memo.has(key)) memo.set(key, structuredClone(await task()));
+      return structuredClone(memo.get(key)) as T;
+    };
+    await researchWorkflow(service, model, retrieval, durable, plan.id, accepted.runId);
+    await researchWorkflow(service, model, retrieval, durable, plan.id, accepted.runId);
+    assert.equal(lookups, 1);
+    const result = await service.get("alice", plan.id);
+    assert.equal(result.plan.graphJson.nodes.length, 2);
+    assert.equal(result.plan.graphJson.edges.length, 1);
+    assert.ok(result.plan.graphJson.evidence.every(e => source.markdown.includes(e.excerpt)));
+  } finally { env.RAG_ENABLED = previous; }
+});
+
+test("RAG outage falls back to the existing web research pipeline", async () => {
+  const env = loadEnv(); const previous = env.RAG_ENABLED; env.RAG_ENABLED = true;
+  try {
+    const service = new CivicService(new MemoryStore());
+    let { plan } = await prepare(service, { questions: [] });
+    plan = await edit(service, plan, { type: "confirm" });
+    const accepted = await service.start("alice", plan.id, input(plan, "generate"));
+    let searches = 0, extractions = 0;
+    await researchWorkflow(service, { decide: async (_messages, _signal, mode) => mode === "verify"
+      ? decision("verify", { supported: true, reasons: [] }) : decision("submitFindings", finding()) }, {
+      registry: async () => [],
+      searchKnowledge: async () => { throw new Error("Vector database unavailable"); },
+      search: async () => { searches++; return [{ url: findingSource().url, title: "Synthetic source" }]; },
+      extract: async () => { extractions++; return findingSource(); },
+    }, checkpoint, plan.id, accepted.runId);
+    assert.ok(searches > 0); assert.equal(extractions, 1);
+    assert.equal((await service.get("alice", plan.id)).plan.graphJson.nodes.length, 2);
+  } finally { env.RAG_ENABLED = previous; }
+});
+
+test("agent RAG tool is bounded, closes during finalisation and preserves a partial graph", async () => {
+  const env = loadEnv(); const previous = env.RAG_ENABLED; env.RAG_ENABLED = true;
+  try {
+    const service = new CivicService(new MemoryStore());
+    let { plan } = await prepare(service, { questions: [] });
+    plan = await edit(service, plan, { type: "confirm" });
+    const accepted = await service.start("alice", plan.id, input(plan, "generate"));
+    let lookups = 0;
+    await researchWorkflow(service, {
+      decide: async () => decision("searchKnowledge", { query: "Missing document requirements" }),
+    }, {
+      registry: async () => [], search: async () => [], extract: async () => findingSource(),
+      searchKnowledge: async () => {
+        lookups++;
+        const source = findingSource(), passage = sourcePassages(source)[0];
+        return { sources: [source], matches: [{ sourceId: source.id, passageId: passage.id, text: passage.text, similarity: 0.8 }] };
+      },
+    }, checkpoint, plan.id, accepted.runId);
+    assert.equal(lookups, env.RAG_MAX_LOOKUPS);
+    assert.ok((await service.get("alice", plan.id)).plan.graphJson.nodes.length > 0);
+  } finally { env.RAG_ENABLED = previous; }
+});
+
 test("compact findings retain exact-cited steps and omit fabricated quotations and dependencies", async () => {
   const service = new CivicService(new MemoryStore());
   const { plan } = await prepare(service, { questions: [] });

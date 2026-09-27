@@ -1,5 +1,6 @@
 import { Inngest } from "inngest";
 import { civicFunctions } from "./civic.ts";
+import { ragFunctions } from "./rag.ts";
 
 export const inngest = new Inngest({
   id: "my-app",
@@ -15,4 +16,4 @@ const helloWorld = inngest.createFunction(
   },
 );
 
-export const functions = [helloWorld, ...civicFunctions(inngest)];
+export const functions = [helloWorld, ...civicFunctions(inngest), ...ragFunctions(inngest)];

@@ -18,6 +18,12 @@ const envSchema = z
     MODEL_PROVIDER: z.enum(["gateway", "nim"]).default("gateway"),
     AI_GATEWAY_API_KEY: z.string().optional(),
     AI_GATEWAY_MODEL: z.string().default("openai/gpt-5-nano"),
+    RAG_ENABLED: z.enum(["true", "false"]).default("false").transform(v => v === "true"),
+    AI_GATEWAY_EMBEDDING_MODEL: z.literal("voyage/voyage-4-lite").default("voyage/voyage-4-lite"),
+    RAG_TOP_K: z.coerce.number().int().min(1).max(20).default(8),
+    RAG_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.5),
+    RAG_MAX_LOOKUPS: z.coerce.number().int().min(1).max(6).default(3),
+    SOURCE_CACHE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     EXA_API_KEY: z.string().optional(),
     FIRECRAWL_API_KEY: z.string().optional(),
     // Token/budget guards for the research loop. Lower = fewer tokens per run.

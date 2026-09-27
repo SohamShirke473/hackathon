@@ -4,6 +4,7 @@ import { asyncHandler } from "../../common/utils/asyncHandler.ts";
 import { CivicError, parse } from "./domain.ts";
 import { navigator, recover } from "./graph.ts";
 import { CivicService, terminal } from "./service.ts";
+import { pipePlanChat } from "./chat-stream.ts";
 import type {
   ChatInput,
   CreatePlanInput,
@@ -139,6 +140,22 @@ export function civicRouter(service: () => CivicService, owner: Owner) {
         await service().state(owner(req), req.params.planId, parse<StateInput>("StateInput", req.body)),
       ),
     ),
+  );
+  router.post(
+    "/:planId/chat-stream",
+    asyncHandler(async (req, res) => {
+      const input = parse<ChatInput>("ChatInput", req.body);
+      if (input.intent !== "ask") throw new CivicError(400, "VALIDATION_ERROR", "Use the research endpoint for this intent");
+      const who = owner(req);
+      const accepted = await service().start(who, req.params.planId, input);
+      await pipePlanChat(service(), who, req.params.planId, accepted.runId, res);
+    }),
+  );
+  router.get(
+    "/:planId/chat-stream",
+    asyncHandler(async (req, res) => {
+      await pipePlanChat(service(), owner(req), req.params.planId, uuid.parse(req.query.runId), res);
+    }),
   );
   router.post(
     "/:planId/chat",

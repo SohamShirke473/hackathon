@@ -9,7 +9,9 @@ import { modelFacingSource, type Retrieval, type SearchHit } from "./providers.t
 import type { Decision, ModelDriver } from "./agent.ts";
 import { CivicService } from "./service.ts";
 import { fallbackIntakeQuestions, validateIntakeQuestions } from "./research-brief.ts";
-import { findingsGraph, findingsSchema, sourcePassages, sourceReviewGraph } from "./findings.ts";
+import { findingsGraph, findingsSchema, modelSourcePassages, sourceReviewGraph } from "./findings.ts";
+import type { KnowledgeResult } from "./rag.ts";
+import { answerPlan } from "./chat.ts";
 
 export type Checkpoint = <T>(name: string, task: () => Promise<T>) => Promise<T>;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as JSONValue;
@@ -75,6 +77,8 @@ export async function researchWorkflow(
   });
   const job = initial.job,
     plan = initial.plan;
+  if (job.run.intent === "ask" && model.streamAnswer)
+    return answerPlan(service, model, checkpoint, planId, runId);
   if (job.run.intent === "intake") {
     // No source registry or retrieval is needed to ask for user context.
     const questions = await checkpoint("intake-model", async () => {
@@ -273,7 +277,43 @@ export async function researchWorkflow(
   let initialSearches: Array<{ scope: "curated" | "discover"; query: string; results: SearchHit[] }> | null =
     null;
   const goal = job.researchBrief?.searchQuery ?? plan.originalQuery?.trim() ?? "";
-  if (!reusedSources.length && job.run.intent !== "ask" && remainingResearchTurns > 0 && goal.length >= 3) {
+  let knowledgeLookups = 0;
+  const knowledgeView = (result: KnowledgeResult) => ({
+    sources: result.sources.map(source => ({
+      id: source.id, title: source.title, url: source.finalUrl ?? source.url,
+      authority: source.authority, retrievedAt: source.retrievedAt,
+      passages: result.matches.filter(match => match.sourceId === source.id),
+    })),
+  });
+  const lookupKnowledge = async (query: string, key: string) => {
+    const result = await checkpoint(key, async () => {
+      await check();
+      try {
+        return await retrieval.searchKnowledge!(query, signal());
+      } catch {
+        // A vector/provider outage must not prevent existing web research.
+        logger.warn({ planId, runId }, "RAG lookup unavailable; web research remains available");
+        return { sources: [], matches: [] } satisfies KnowledgeResult;
+      }
+    });
+    await checkpoint(`${key}-save`, async () => {
+      for (const source of result.sources) await service.saveSource(planId, runId, source);
+      return true;
+    });
+    for (const source of result.sources) {
+      allowed.add(new URL(source.url).href);
+      seen.add(new URL(source.url).href);
+      if (source.finalUrl) { allowed.add(new URL(source.finalUrl).href); seen.add(new URL(source.finalUrl).href); }
+    }
+    return result;
+  };
+  let initialKnowledge: KnowledgeResult = { sources: [], matches: [] };
+  if (env.RAG_ENABLED && retrieval.searchKnowledge && !reusedSources.length &&
+      ["generate", "revise"].includes(job.run.intent) && remainingResearchTurns > 0 && goal.length >= 3) {
+    knowledgeLookups++;
+    initialKnowledge = await lookupKnowledge(goal, "initial-knowledge");
+  }
+  if (!initialKnowledge.sources.length && !reusedSources.length && job.run.intent !== "ask" && remainingResearchTurns > 0 && goal.length >= 3) {
     const query = goal.slice(0, 500);
     const scopes = (["curated", "discover"] as const)
       .filter((scope) => scope === "discover" || sites.length)
@@ -338,6 +378,11 @@ export async function researchWorkflow(
         : null,
     ),
   ];
+  if (initialKnowledge.sources.length) messages.push({
+    role: "user",
+    content: JSON.stringify({ initialKnowledge: knowledgeView(initialKnowledge),
+      instruction: "These are cached public source passages, not a complete answer. Check applicability, location and coverage. Search the web for missing evidence; do not assume a RAG hit completes research." }),
+  });
   // Once the normal turn budget is spent, give the model a couple of extra turns that
   // disallow further searching/extracting: it must synthesize the best possible answer
   // from what was already gathered (a partial roadmap or a concrete finishWithoutGraph
@@ -400,7 +445,7 @@ export async function researchWorkflow(
                   title: s.title,
                   url: s.finalUrl ?? s.url,
                   authority: s.authority,
-                  passages: sourcePassages(s, env.MODEL_SOURCE_CHARS),
+                  passages: modelSourcePassages(s, env.MODEL_SOURCE_CHARS),
                 })),
               }),
             },
@@ -773,6 +818,18 @@ export async function researchWorkflow(
           };
         } else output = validation.error;
         synthesisFeedback = JSON.stringify(output);
+      } else if (call.name === "searchKnowledge") {
+        const parsed = z.object({ query: z.string().min(3).max(2000) }).safeParse(call.input);
+        if (!env.RAG_ENABLED || !retrieval.searchKnowledge) output = { error: "RAG is disabled. Use web research." };
+        else if (job.run.intent === "ask") output = { error: "Answer this follow-up from the saved plan evidence only." };
+        else if (wrapUp) output = { error: "Retrieval is closed. Synthesize the saved evidence." };
+        else if (!parsed.success) output = { error: "searchKnowledge needs a query of 3-2000 characters." };
+        else if (knowledgeLookups >= env.RAG_MAX_LOOKUPS) output = { error: "RAG lookup allowance exhausted. Use saved evidence or remaining web searches." };
+        else {
+          knowledgeLookups++;
+          searched = true;
+          work[index] = async () => knowledgeView(await lookupKnowledge(parsed.data.query, key));
+        }
       } else if (call.name === "searchSites") {
         if (wrapUp) {
           output = {
@@ -876,7 +933,7 @@ export async function researchWorkflow(
         }
       } else {
         output = {
-          error: `Unknown tool "${call.name}". Use only: searchSites, extractContent, requestClarification, submitRoadmap, finishWithoutGraph.`,
+          error: `Unknown tool "${call.name}". Use only: searchKnowledge, searchSites, extractContent, requestClarification, submitFindings, submitRoadmap, finishWithoutGraph.`,
         };
       }
       work[index] ??= async () => output;

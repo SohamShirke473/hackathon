@@ -27,6 +27,20 @@ export function sourcePassages(source: ExtractedSource, maxChars = Infinity) {
   }
   return passages;
 }
+
+/** RAG hits come first, including relevant passages beyond the old prefix window. */
+export function modelSourcePassages(source: ExtractedSource, maxChars: number) {
+  const all = sourcePassages(source);
+  const selected = source.excerpts.flatMap(excerpt =>
+    all.filter(passage => passage.id === excerpt.id && passage.text === excerpt.text));
+  const ordered = [...selected, ...all.filter(passage => !selected.some(p => p.id === passage.id))];
+  let size = 0;
+  return ordered.filter(passage => {
+    if (size + passage.text.length > maxChars) return false;
+    size += passage.text.length;
+    return true;
+  });
+}
 export const findingsSchema = z.object({
   summary: z.string().min(1).max(1800),
   steps: z

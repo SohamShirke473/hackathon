@@ -4,6 +4,8 @@ import { AiSdkDriver } from "../modules/civic/agent.ts";
 import { WebRetrieval } from "../modules/civic/providers.ts";
 import { civicService } from "../modules/civic/runtime.ts";
 import { researchWorkflow, type Checkpoint } from "../modules/civic/worker.ts";
+import { ragRuntime } from "../modules/civic/rag-runtime.ts";
+import { dispatchRag } from "./rag.ts";
 
 export function civicFunctions(client: Inngest) {
   return [
@@ -36,6 +38,8 @@ export function civicFunctions(client: Inngest) {
             firecrawlKey: env.FIRECRAWL_API_KEY,
             databaseUrl: env.DATABASE_URL,
             maxPdfPages: env.RESEARCH_MAX_PDF_PAGES,
+            cacheTtlHours: env.SOURCE_CACHE_TTL_HOURS,
+            knowledge: ragRuntime()?.store,
           }),
           checkpoint,
           data.planId,
@@ -53,6 +57,8 @@ export function startDispatch(client: Inngest, onError: () => void) {
     if (busy) return;
     busy = true;
     try {
+      // Dispatch only; embedding work executes durably inside Inngest functions.
+      await dispatchRag(client).catch(() => onError());
       const service = civicService();
       for (const pending of await service.store.pending()) {
         await client.send({ id: pending.runId, name: "civic/research.requested", data: pending });
