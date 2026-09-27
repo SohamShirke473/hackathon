@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { WebRetrieval } from "../src/modules/civic/providers.ts";
 import { parse } from "../src/modules/civic/domain.ts";
-import type { ChatAccepted, Plan, Run, Navigator, StateOperation } from "../src/modules/civic/contracts.ts";
+import type {
+  ChatAccepted,
+  Plan,
+  Run,
+  Navigator,
+  StateOperation,
+  IntakeAnswer,
+} from "../src/modules/civic/contracts.ts";
 
 // Exercise the running API + Inngest + real providers. Never substitute fixtures.
 const question = "How can I get my passport police verified?";
@@ -108,6 +115,52 @@ try {
     "PlanMutationReceipt",
   );
   plan = await call<Plan>(path, "GET", undefined, 200, "Plan");
+  const intake = await call<ChatAccepted>(
+    path + "/chat",
+    "POST",
+    {
+      requestId: randomUUID(),
+      expectedRevision: plan.revision,
+      intent: "intake",
+      message: { id: randomUUID(), role: "user", parts: [{ type: "text", text: question }] },
+    },
+    202,
+    "ChatAccepted",
+  );
+  await wait(intake);
+  plan = await call<Plan>(path, "GET", undefined, 200, "Plan");
+  const intakeAnswers = process.env.LIVE_TEST_INTAKE_ANSWERS
+    ? (JSON.parse(process.env.LIVE_TEST_INTAKE_ANSWERS) as Record<string, IntakeAnswer>)
+    : {};
+  for (const q of plan.intake?.questions ?? []) {
+    // Missing QA facts remain explicitly unknown; never infer user information.
+    plan = await call<Plan>(
+      path + "/intake",
+      "PATCH",
+      {
+        requestId: randomUUID(),
+        expectedRevision: plan.revision,
+        operation: {
+          type: "set_answer",
+          questionId: q.id,
+          answer: intakeAnswers[q.id] ?? { status: "unknown" },
+        },
+      },
+      200,
+      "Plan",
+    );
+  }
+  plan = await call<Plan>(
+    path + "/intake",
+    "PATCH",
+    {
+      requestId: randomUUID(),
+      expectedRevision: plan.revision,
+      operation: { type: "confirm" },
+    },
+    200,
+    "Plan",
+  );
   let accepted = await research(plan, question),
     run = await wait(accepted);
   // Supply explicit fictional QA context, never infer the user's location or stage.
@@ -176,6 +229,18 @@ try {
     200,
     "Plan",
   );
+  if (plan.state === "draft")
+    plan = await call<Plan>(
+      path + "/intake",
+      "PATCH",
+      {
+        requestId: randomUUID(),
+        expectedRevision: plan.revision,
+        operation: { type: "confirm" },
+      },
+      200,
+      "Plan",
+    );
   const cancel = await research(plan, question);
   await call(cancel.cancelUrl, "POST", undefined, 200, "CancelResult");
   if (run.outcome === "graph_updated" && evidence) gate = "passed";
@@ -211,8 +276,8 @@ try {
     mode: "live-pre-clerk",
     model:
       provider === "nim"
-        ? (process.env.NIM_MODEL ?? "deepseek-ai/deepseek-v4.1-flash")
-        : (process.env.AI_GATEWAY_MODEL ?? "openai/gpt-oss-safeguard-20b"),
+        ? (process.env.NIM_MODEL ?? "openai/gpt-oss-20b")
+        : (process.env.AI_GATEWAY_MODEL ?? "openai/gpt-5-nano"),
     question,
     gate,
     checks,

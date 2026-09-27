@@ -13,18 +13,21 @@ const envSchema = z
     CLERK_JWT_KEY: z.string().min(1).optional(),
     CLERK_AUTHORIZED_PARTIES: z.string().optional(),
     NIM_API_KEY: z.string().optional(),
-    NIM_MODEL: z.string().default("deepseek-ai/deepseek-v4.1-flash"),
+    NIM_MODEL: z.string().default("openai/gpt-oss-20b"),
     // Model provider switch: vercel AI gateway (default) or NIM fallback.
     MODEL_PROVIDER: z.enum(["gateway", "nim"]).default("gateway"),
     AI_GATEWAY_API_KEY: z.string().optional(),
-    AI_GATEWAY_MODEL: z.string().default("openai/gpt-oss-safeguard-20b"),
+    AI_GATEWAY_MODEL: z.string().default("openai/gpt-5-nano"),
     EXA_API_KEY: z.string().optional(),
     FIRECRAWL_API_KEY: z.string().optional(),
     // Token/budget guards for the research loop. Lower = fewer tokens per run.
-    RESEARCH_MAX_TURNS: z.coerce.number().int().min(1).max(20).default(8),
-    RESEARCH_MAX_EXTRACT_URLS: z.coerce.number().int().min(1).max(12).default(4),
-    RESEARCH_MAX_PDF_PAGES: z.coerce.number().int().min(1).max(20).default(6),
-    MODEL_SOURCE_CHARS: z.coerce.number().int().min(2000).max(40000).default(12000),
+    RESEARCH_MAX_SEARCHES: z.coerce.number().int().min(1).max(12).default(6),
+    // Shared ordinary-turn allowance: intake consumes one before research begins.
+    RESEARCH_MAX_TURNS: z.coerce.number().int().min(1).max(20).default(16),
+    RESEARCH_FINALISATION_TURNS: z.coerce.number().int().min(1).max(8).default(4),
+    RESEARCH_MAX_EXTRACT_URLS: z.coerce.number().int().min(1).max(12).default(8),
+    RESEARCH_MAX_PDF_PAGES: z.coerce.number().int().min(1).max(20).default(12),
+    MODEL_SOURCE_CHARS: z.coerce.number().int().min(2000).max(40000).default(24000),
   })
   .superRefine((value, ctx) => {
     if (value.AUTH_MODE === "local-test" && value.NODE_ENV === "production")

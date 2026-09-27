@@ -1,10 +1,10 @@
 # Civic Task Navigator — frontend API reference
 
-Contract: **0.2.1-draft**, OpenAPI **3.1.0**. Updated: **2026-09-26**.
+Contract: **0.2.3-draft** with additive intake contracts, OpenAPI **3.1.0**. Updated: **2026-09-27**.
 
 Import [openapi.yaml](./openapi.yaml) or [openapi.json](./openapi.json) into an OpenAPI viewer or mock server. They describe the same contract. [plan.md](./plan.md) contains implementation order, owners and source/extraction strategy.
 
-**Implementation status:** health/readiness routes exist in the inspected checkout. The 17 business operations below are proposed contracts; they have not been implemented or live-tested here. Knowledge-graph implementation, Neo4j queries/ingestion and publication are deferred. This phase generates a source-grounded JSON roadmap directly from Exa search and Firecrawl extraction; server validation and progress evaluation operate on that saved snapshot.
+**Implementation status:** the civic routes and Q&A-first flow are implemented locally and covered by deterministic tests. Live provider/database acceptance remains unverified. This app generates a source-grounded JSON roadmap directly from Exa search and Firecrawl extraction; server validation and progress evaluation operate on that saved snapshot. The OpenAPI files are the authoritative schemas; historical examples below are independent fixtures, and generation examples assume intake has already been confirmed.
 
 All civic examples below are **synthetic development fixtures**, not official guidance. Example IDs are reused for readability; examples are independent scenarios, not a script to execute in order. Generate distinct request IDs for distinct real actions.
 
@@ -41,16 +41,40 @@ The existing API limiter is 100 requests per 15 minutes; new research quotas req
 ## 3. Frontend journey
 
 1. Create a draft plan; creation alone does not run AI.
-2. Submit `intent: generate` to chat; receive 202 and a durable run ID.
-3. Subscribe to events, keeping the last committed graph visible.
-4. For `needs_clarification`, show `run.resolution.questions` and eligible requirement options. Explicitly save the answer/declaration using the state route; then issue a new generate request at the returned revision.
-5. When `graph_updated`, fetch the plan and navigator. The server validates a source-grounded AI-generated roadmap and evaluates personal state against that snapshot. A successful scrape is not official verification.
+2. Submit `intent: intake` to chat and follow the durable run until `intake_ready`. Fetch the plan's saved `intake.questions`.
+3. Save each response through `PATCH /intake`: `set_answer` with a typed answer or explicit unknown. Review the generated summary; optional corrections use `set_additional_context`.
+4. Submit the `confirm` intake operation, then `intent: generate` using the returned revision. Subscribe to events. The worker receives an immutable brief and the remaining ordinary-turn allowance. A generic budget refusal is not preferred over a valid partial graph.
+5. When `graph_updated`, fetch the plan and navigator and open the graph directly. Unresolved questions are non-blocking actions inside the workspace. No mandatory questionnaire precedes a ready graph. A successful scrape is not official verification.
 6. Use navigator fields for traffic lights, why, preparation, offices, fees, timing, applicant coverage and parallel actions. Clicking a step refetches navigator with its stepId.
 7. Save declarations/completion explicitly through state operations. Re-fetch navigator after the new revision; do not calculate readiness in React.
 8. Request plain language by evidenceId, or use the read-only recovery endpoint for a selected issue.
 9. After reload, read plan/messages. Recover activeRunId; for terminal work use saved message metadata.runId and GET run. Never resubmit the last prompt automatically.
 
 A ready **plan** means a roadmap was saved. A ready **navigator** means a researched procedure snapshot is available. Every production research graph carries RESEARCH_NOT_REVIEWED; show this notice alongside per-step readiness. Neither means all steps are ready or that government approval has been granted.
+
+### Intake contract
+
+`Plan.intake` is optional/nullable for legacy records. Its status is preparing, questions_ready, ready, confirmed or failed. Persisted answers distinguish `{ "status": "unknown" }` from a missing answer. Questions have id, topic, text, type, options and reason. Never put these answers into graph evidence.
+
+```http
+PATCH /api/plans/{planId}/intake
+```
+
+```json
+{
+  "requestId": "<UUID>",
+  "expectedRevision": 2,
+  "operation": {
+    "type": "set_answer",
+    "questionId": "intake_1",
+    "answer": { "status": "answered", "value": "Mumbai, Maharashtra" }
+  }
+}
+```
+
+The route returns the updated Plan. Other operations are `{ "type": "set_additional_context", "value": "..." }` and `{ "type": "confirm" }`. Edits invalidate confirmation. Validation rejects unknown questions or incompatible answers (400); stale revision, active run, incomplete/unconfirmed intake return 409. Requests use the existing ownership/idempotency rules. Refetch after an uncertain retry rather than overwriting a newer plan with an old receipt.
+
+All AI modes use the shared configured model. Default limits: 3 searches, 4 extracted URLs, 8 ordinary turns total (1 intake + 7 research), plus 2 finalisation turns without retrieval. Brief construction is deterministic. Existing grounding calls remain additional. `PARTIAL_RESEARCH` means incomplete coverage; display the graph and its evidence gaps, not a success claim that every requirement was found. No-graph outcomes remain possible when evidence is unusable.
 
 ## 4. Feature-to-contract map
 
@@ -836,7 +860,7 @@ Error statuses: `400`, `401`, `404`, `429`, `500`. See the shared error behavior
 
 **Accept a durable research/chat turn** — `submitChat`
 
-Returns 202 JSON, never an AI SDK stream. Persist message/run and reliably dispatch Inngest work. Closing the page does not cancel it. generate requires draft; revise requires ready; ask never mutates graph. Validate expectedRevision and reject concurrent turns. requestId is unique across state/chat/explanation within this plan; exact replay returns the same run ID/current status, checked before revision or active-run restrictions. Changed input or reused message ID returns 409. Keep request/message IDs on uncertain retries. Use Exa for search and Firecrawl for selected-page/PDF extraction, then AI SDK synthesis and server validation to produce a source-grounded research graph. No Neo4j lookup, ingestion or published-knowledge prerequisite. Missing user context returns needs_clarification with questions/options in resolution; save typed answers and submit a new generate action. Source gaps return insufficient_evidence; unsupported task/context returns unsupported. Extraction/provider failure is a failed run. AI-extracted civic claims remain unreviewed and must cite actual stored excerpts; missing/conflicting facts stay unknown. revise may produce a new snapshot version after freshness checks; preserve state only for unchanged stable meanings and flag invalidated declarations/completion. Commit atomically against base revision/version. Text cannot silently record answers, documents, completion or applicant role.
+Returns 202 JSON, never an AI SDK stream. Persist message/run and reliably dispatch Inngest work. Closing the page does not cancel it. intake prepares questions on a draft without retrieval; generate requires draft with confirmed intake; revise requires ready; ask never mutates graph. Validate expectedRevision and reject concurrent turns. requestId is unique across state/chat/explanation within this plan; exact replay returns the same run ID/current status, checked before revision or active-run restrictions. Changed input or reused message ID returns 409. Keep request/message IDs on uncertain retries. Use Exa for search and Firecrawl for selected-page/PDF extraction, then AI SDK synthesis and server validation to produce a source-grounded research graph. No Neo4j lookup, ingestion or published-knowledge prerequisite. Missing user context returns needs_clarification with questions/options in resolution; save typed answers and submit a new generate action. Source gaps return insufficient_evidence; unsupported task/context returns unsupported. Extraction/provider failure is a failed run. AI-extracted civic claims remain unreviewed and must cite actual stored excerpts; missing/conflicting facts stay unknown. revise may produce a new snapshot version after freshness checks; preserve state only for unchanged stable meanings and flag invalidated declarations/completion. Commit atomically against base revision/version. Text cannot silently record answers, documents, completion or applicant role.
 
 | Parameter | Location | Required | Meaning |
 | --- | --- | --- | --- |

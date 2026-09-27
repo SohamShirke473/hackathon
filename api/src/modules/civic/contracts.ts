@@ -62,6 +62,7 @@ export type Plan = {
   updatedAt: string;
   procedureVersionId: string | null;
   jurisdictionId: string | null;
+  intake?: PlanIntake | null;
 };
 export type PlanSummary = {
   id: string;
@@ -94,7 +95,7 @@ export type UserMessageInput = { id: string; role: "user"; parts: Array<InputTex
 export type ChatInput = {
   requestId: string;
   expectedRevision: number;
-  intent: "generate" | "revise" | "ask";
+  intent: "generate" | "revise" | "ask" | "intake";
   message: UserMessageInput;
 };
 export type ChatAccepted = {
@@ -110,7 +111,7 @@ export type Run = {
   id: string;
   planId: string;
   requestId: string;
-  intent: "generate" | "revise" | "ask" | "simplify";
+  intent: "generate" | "revise" | "ask" | "simplify" | "intake";
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   stage:
     | "queued"
@@ -133,6 +134,7 @@ export type Run = {
     | "unsupported"
     | "insufficient_evidence"
     | "explanation_created"
+    | "intake_ready"
     | null;
   assistantMessageId: string | null;
   error: RunError | null;
@@ -506,3 +508,37 @@ export type Recovery = {
   siteAvailability: "not_checked" | "user_reported_problem" | "verified_available" | "verified_unavailable";
   siteCheckedAt: string | null;
 };
+export type IntakeAnswer = { status: "answered"; value: string | number | boolean } | { status: "unknown" };
+export type IntakeQuestion = {
+  id: string;
+  topic: "task" | "location" | "stage" | "role" | "context";
+  text: string;
+  type: "boolean" | "choice" | "text" | "number";
+  options: Array<{ value: string; label: string }>;
+  reason: string;
+};
+export type IntakeQuestions = { questions: Array<IntakeQuestion> };
+export type ResearchBrief = {
+  version: 1;
+  originalQuery: string;
+  confirmedContext: Array<{ questionId: string; question: string; value: string | number | boolean }>;
+  unknowns: Array<{ questionId: string; question: string }>;
+  additionalContext: string;
+  searchQuery: string;
+  renderedText: string;
+};
+export type PlanIntake = {
+  id: string;
+  status: "preparing" | "questions_ready" | "ready" | "confirmed" | "failed";
+  questions: Array<IntakeQuestion>;
+  answers: { [key: string]: IntakeAnswer };
+  additionalContext: string;
+  brief: ResearchBrief | null;
+  confirmedAt: string | null;
+  intakeTurnsUsed: number;
+};
+export type IntakeOperation =
+  | { type: "set_answer"; questionId: string; answer: IntakeAnswer }
+  | { type: "set_additional_context"; value: string }
+  | { type: "confirm" };
+export type IntakeInput = { requestId: string; expectedRevision: number; operation: IntakeOperation };

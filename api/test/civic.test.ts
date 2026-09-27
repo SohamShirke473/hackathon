@@ -117,6 +117,35 @@ const retrieval = {
 };
 const checkpoint = async <T>(_name: string, fn: () => Promise<T>) => fn();
 
+// Research-only fixtures begin with confirmed intake; the real intake lifecycle is tested separately.
+async function seedConfirmedIntake(service: InstanceType<typeof CivicService>, planId: string) {
+  await service.change("alice", planId, (r) => {
+    r.plan.intake = {
+      id: id(),
+      status: "confirmed",
+      questions: [],
+      answers: {},
+      additionalContext: "",
+      confirmedAt: new Date().toISOString(),
+      intakeTurnsUsed: 1,
+      brief: {
+        version: 1,
+        originalQuery: question,
+        confirmedContext: [],
+        unknowns: [],
+        additionalContext: "",
+        searchQuery: question,
+        renderedText: question,
+      },
+    };
+  });
+}
+async function preparedPlan(service: InstanceType<typeof CivicService>) {
+  const plan = await service.create("alice", id(), { query: question });
+  await seedConfirmedIntake(service, plan.id);
+  return plan;
+}
+
 test("passport example: all civic HTTP operations work before Clerk (deterministic test doubles)", async (t) => {
   const store = new MemoryStore(),
     service = new CivicService(store, 120000);
@@ -176,6 +205,7 @@ test("passport example: all civic HTTP operations work before Clerk (determinist
   );
   await request(path, "PATCH", { title: "bad", expectedRevision: 1 }, {}, 409, "Error");
   await request(path, "PATCH", { title: "bad", expectedRevision: 2, graphJson: {} }, {}, 400, "Error");
+  await seedConfirmedIntake(service, plan.id);
   const firstInput = {
     requestId: id(),
     expectedRevision: 2,
@@ -200,7 +230,14 @@ test("passport example: all civic HTTP operations work before Clerk (determinist
     "Error",
   );
   await request(accepted.statusUrl, "GET", undefined, {}, 200, "Run");
-  await researchWorkflow(service, new ScriptedModel(true), retrieval, checkpoint, plan.id, accepted.runId);
+  await researchWorkflow(
+    service,
+    new ScriptedModel(true),
+    { ...retrieval, search: async () => [] },
+    checkpoint,
+    plan.id,
+    accepted.runId,
+  );
   const clarification = (await request(accepted.statusUrl, "GET", undefined, {}, 200, "Run")) as Run;
   assert.equal(clarification.outcome, "needs_clarification");
   assert.match(clarification.resolution!.message, /Police Clearance Certificate/);
@@ -390,7 +427,7 @@ test("public URL guard blocks local/private addresses without fetching them", as
 
 test("concurrent revisions and ownership remain isolated", async () => {
   const service = new CivicService(new MemoryStore());
-  const p = await service.create("alice", id(), { query: question });
+  const p = await preparedPlan(service);
   const attempts = await Promise.allSettled([
     service.rename("alice", p.id, { expectedRevision: 1, title: "A" }),
     service.rename("alice", p.id, { expectedRevision: 1, title: "B" }),
@@ -404,7 +441,7 @@ test("concurrent revisions and ownership remain isolated", async () => {
 test("checkpoint replay after a process interruption does not repeat extraction or commit", async () => {
   const store = new MemoryStore();
   let service = new CivicService(store);
-  const plan = await service.create("alice", id(), { query: question });
+  const plan = await preparedPlan(service);
   const accepted = await service.start("alice", plan.id, {
     requestId: id(),
     expectedRevision: 1,
@@ -419,7 +456,7 @@ test("checkpoint replay after a process interruption does not repeat extraction 
     if (memo.has(name)) return structuredClone(memo.get(name)) as T;
     const result = await fn();
     memo.set(name, structuredClone(result));
-    if (name === "tool-1-0-save" && !interrupted) {
+    if (name === "initial-extract-save" && !interrupted) {
       interrupted = true;
       throw new Error("Simulated process interruption after durable extraction checkpoint");
     }
@@ -470,7 +507,7 @@ test("satisfied OR alternatives and recommended groups do not become false block
 
 test("provider failure leaves a recoverable failed run without fabricated graph", async () => {
   const service = new CivicService(new MemoryStore());
-  const plan = await service.create("alice", id(), { query: question });
+  const plan = await preparedPlan(service);
   const run = await service.start("alice", plan.id, {
     requestId: id(),
     expectedRevision: 1,
@@ -537,7 +574,7 @@ test("model-facing sources are bounded while the saved source stays whole", () =
 
 test("malformed tool input becomes feedback instead of a crashed run", async () => {
   const service = new CivicService(new MemoryStore());
-  const plan = await service.create("alice", id(), { query: question });
+  const plan = await preparedPlan(service);
   const accepted = await service.start("alice", plan.id, {
     requestId: id(),
     expectedRevision: 1,
@@ -566,13 +603,14 @@ test("malformed tool input becomes feedback instead of a crashed run", async () 
   await researchWorkflow(service, sloppy, retrieval, checkpoint, plan.id, accepted.runId);
   const saved = await service.get("alice", plan.id);
   assert.equal(saved.runs[accepted.runId].run.status, "completed");
-  assert.equal(saved.runs[accepted.runId].run.outcome, "insufficient_evidence");
+  assert.equal(saved.runs[accepted.runId].run.outcome, "graph_updated");
+  assert.ok(saved.plan.graphJson.evaluation.warnings.some((w) => w.code === "SOURCE_REVIEW_ONLY"));
   assert.ok(calls > 1);
 });
 
 test("text-only replies become a nudge instead of a crashed run", async () => {
   const service = new CivicService(new MemoryStore());
-  const plan = await service.create("alice", id(), { query: question });
+  const plan = await preparedPlan(service);
   const accepted = await service.start("alice", plan.id, {
     requestId: id(),
     expectedRevision: 1,
@@ -590,7 +628,8 @@ test("text-only replies become a nudge instead of a crashed run", async () => {
   await researchWorkflow(service, quiet, retrieval, checkpoint, plan.id, accepted.runId);
   const saved = await service.get("alice", plan.id);
   assert.equal(saved.runs[accepted.runId].run.status, "completed");
-  assert.equal(saved.runs[accepted.runId].run.outcome, "insufficient_evidence");
+  assert.equal(saved.runs[accepted.runId].run.outcome, "graph_updated");
+  assert.ok(saved.plan.graphJson.evaluation.warnings.some((w) => w.code === "SOURCE_REVIEW_ONLY"));
   assert.ok(calls > 1);
 });
 
@@ -616,10 +655,60 @@ test("duplicate tool-call IDs are remapped before history is built", async () =>
   assert.equal(remapped, 1);
   assert.equal(new Set(calls.map((c) => c.id)).size, 3);
   const parts = (messages[0] as { content: Array<{ toolCallId?: string }> }).content;
-  assert.deepEqual(
-    parts.map((p) => p.toolCallId).sort(),
-    [...calls.map((c) => c.id)].sort(),
+  assert.deepEqual(parts.map((p) => p.toolCallId).sort(), [...calls.map((c) => c.id)].sort());
+});
+
+test("configured search budget includes prefetch and stops retrieval during finalisation", async () => {
+  const { loadEnv } = await import("../src/config/env.ts");
+  const env = loadEnv();
+  const service = new CivicService(new MemoryStore());
+  const plan = await preparedPlan(service);
+  const accepted = await service.start("alice", plan.id, {
+    requestId: id(),
+    expectedRevision: 1,
+    intent: "generate",
+    message: { id: id(), role: "user", parts: [{ type: "text", text: question }] },
+  });
+  let searches = 0;
+  let turns = 0;
+  let searchesBeforeFinalisation = -1;
+  const searching: ModelDriver = {
+    async decide(): Promise<Decision> {
+      if (turns === env.RESEARCH_MAX_TURNS - 1) searchesBeforeFinalisation = searches;
+      turns++;
+      const callId = id();
+      const input = { query: question, scope: "discover", siteIds: [] };
+      return {
+        calls: [{ id: callId, name: "searchSites", input }],
+        messages: [
+          {
+            role: "assistant",
+            content: [{ type: "tool-call", toolCallId: callId, toolName: "searchSites", input }],
+          },
+        ],
+        text: "",
+      };
+    },
+  };
+  await researchWorkflow(
+    service,
+    searching,
+    {
+      ...retrieval,
+      search: async () => {
+        searches++;
+        return [{ url: source.url, title: source.title }];
+      },
+    },
+    checkpoint,
+    plan.id,
+    accepted.runId,
   );
+  assert.equal(searches, env.RESEARCH_MAX_SEARCHES);
+  assert.equal(searchesBeforeFinalisation, searches);
+  assert.equal(turns, env.RESEARCH_MAX_TURNS - 1 + env.RESEARCH_FINALISATION_TURNS);
+  const saved = await service.get("alice", plan.id);
+  assert.equal(saved.runs[accepted.runId].run.status, "completed");
 });
 
 test("synthesized tool messages are dropped so results match uses one-to-one", async () => {
@@ -628,7 +717,14 @@ test("synthesized tool messages are dropped so results match uses one-to-one", a
     { role: "assistant", content: [{ type: "text", text: "thinking" }] },
     {
       role: "tool",
-      content: [{ type: "tool-result", toolCallId: "x", toolName: "extractContent", output: { type: "text", value: "sdk error" } }],
+      content: [
+        {
+          type: "tool-result",
+          toolCallId: "x",
+          toolName: "extractContent",
+          output: { type: "text", value: "sdk error" },
+        },
+      ],
     },
   ];
   const kept = dropInternalToolMessages(messages);

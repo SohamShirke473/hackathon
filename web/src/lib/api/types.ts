@@ -4,6 +4,17 @@
  * sync with that file; anything frontend-only is marked as such.
  */
 
+import type { PlanIntake } from './intake-types.ts';
+export type {
+  IntakeAnswer,
+  IntakeQuestion,
+  IntakeQuestions,
+  ResearchBrief,
+  PlanIntake,
+  IntakeInput,
+  IntakeOperation,
+} from './intake-types.ts';
+
 export type ReviewStatus = 'reviewed' | 'unreviewed' | 'rejected';
 
 export interface Why {
@@ -197,7 +208,12 @@ export interface Evaluation {
   steps: EvaluatedStep[];
   nextActionIds: string[];
   unresolvedQuestionIds: string[];
-  progress: { completed: number; total: number; percent: number | null; provisional: boolean };
+  progress: {
+    completed: number;
+    total: number;
+    percent: number | null;
+    provisional: boolean;
+  };
   warnings: Warning[];
 }
 
@@ -219,6 +235,7 @@ export interface Graph {
 }
 
 export interface Plan {
+  intake?: PlanIntake | null;
   id: string;
   title: string;
   originalQuery: string | null;
@@ -232,7 +249,7 @@ export interface Plan {
   jurisdictionId: string | null;
 }
 
-export type PlanSummary = Omit<Plan, 'graphJson' | 'originalQuery'> & {
+export type PlanSummary = Omit<Plan, 'graphJson' | 'originalQuery' | 'intake'> & {
   /** FRONTEND-ONLY convenience for the list page (not in PlanSummary yet). */
   progress?: Evaluation['progress'];
   /** FRONTEND-ONLY convenience for the list page. */
@@ -255,7 +272,11 @@ export interface CreatePlanInput {
 
 export type StateOperation =
   | { type: 'set_answer'; questionId: string; value: AnswerValue }
-  | { type: 'set_requirement_available'; requirementId: string; available: boolean }
+  | {
+      type: 'set_requirement_available';
+      requirementId: string;
+      available: boolean;
+    }
   | { type: 'set_step_completed'; stepId: string; completed: boolean }
   | { type: 'set_applicant_role'; role: ApplicantRole }
   | { type: 'set_jurisdiction'; jurisdictionId: string };
@@ -303,7 +324,7 @@ export interface MessageList {
 export interface ChatInput {
   requestId: string;
   expectedRevision: number;
-  intent: 'generate' | 'revise' | 'ask';
+  intent: 'generate' | 'revise' | 'ask' | 'intake';
   message: { id: string; role: 'user'; parts: [TextPart] };
 }
 
@@ -323,13 +344,28 @@ export interface Run {
   id: string;
   planId: string;
   requestId: string;
-  intent: 'generate' | 'revise' | 'ask' | 'simplify';
+  intent: 'generate' | 'revise' | 'ask' | 'simplify' | 'intake';
   status: RunStatus;
-  stage: 'queued' | 'planning' | 'searching' | 'extracting' | 'resolving' | 'evaluating' | 'simplifying' | 'validating' | 'saving' | 'done';
+  stage:
+    | 'queued'
+    | 'planning'
+    | 'searching'
+    | 'extracting'
+    | 'resolving'
+    | 'evaluating'
+    | 'simplifying'
+    | 'validating'
+    | 'saving'
+    | 'done';
   baseRevision: number;
   committedRevision: number | null;
-  progress: { sourcesDiscovered: number; sourcesExtracted: number; sourcesFailed: number };
+  progress: {
+    sourcesDiscovered: number;
+    sourcesExtracted: number;
+    sourcesFailed: number;
+  };
   outcome:
+    | 'intake_ready'
     | 'graph_updated'
     | 'answer_only'
     | 'needs_clarification'

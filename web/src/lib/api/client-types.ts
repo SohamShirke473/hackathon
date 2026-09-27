@@ -8,11 +8,12 @@ import type {
   PlanList,
   Run,
   StateInput,
+  IntakeInput,
 } from './types.ts';
 
 /** Everything the UI needs from the plans API. The mock and the real client both implement it. */
 export interface PlansApi {
-  /** true for the in-browser mock (no research runs; plans are ready immediately). */
+  /** true for the in-browser mock (saved intake followed by synthetic graphs). */
   readonly isMock: boolean;
   listPlans(): Promise<PlanList>;
   getPlan(planId: string): Promise<Plan>;
@@ -20,6 +21,7 @@ export interface PlansApi {
   createPlan(input: CreatePlanInput, idempotencyKey: string): Promise<Plan>;
   deletePlan(planId: string): Promise<{ id: string }>;
   updatePlanState(planId: string, input: StateInput): Promise<Plan>;
+  updateIntake(planId: string, input: IntakeInput): Promise<Plan>;
   listMessages(planId: string): Promise<MessageList>;
   submitChat(planId: string, input: ChatInput): Promise<ChatAccepted>;
   getRun(planId: string, runId: string): Promise<Run>;

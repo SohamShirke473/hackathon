@@ -5,6 +5,8 @@ import type {
   Explanation,
   ExplanationInput,
   Graph,
+  IntakeInput,
+  IntakeQuestion,
   Plan,
   Run,
   RunEvent,
@@ -15,6 +17,13 @@ import type {
 import { CivicError, conflict, emptyGraph, fingerprint, id, now, parse } from "./domain.ts";
 import { evaluate, validateGraph, type ExtractedSource } from "./graph.ts";
 import type { RecordState, RunRecord, Store } from "./store.ts";
+import {
+  answerMatches,
+  buildResearchBrief,
+  compatibleIntakeQuestion,
+  intakeComplete,
+  validateIntakeAnswer,
+} from "./research-brief.ts";
 
 export const terminal = (run: Run) => ["completed", "failed", "cancelled"].includes(run.status);
 function addEvent(record: RunRecord, type: RunEvent["type"], data: unknown) {
@@ -42,6 +51,7 @@ export class CivicService {
     const record = await this.store.read(planId);
     if (!record || record.owner !== owner || record.deleted)
       throw new CivicError(404, "NOT_FOUND", "Plan not found");
+    record.plan.intake ??= null;
     return record;
   }
   async change<T>(owner: string, planId: string, fn: (record: RecordState) => T): Promise<T> {
@@ -77,6 +87,7 @@ export class CivicService {
       updatedAt: timestamp,
       procedureVersionId: null,
       jurisdictionId: input.jurisdictionId ?? null,
+      intake: null,
     };
     const record: RecordState = {
       owner,
@@ -128,6 +139,7 @@ export class CivicService {
       r.deleted = true;
       r.plan.activeRunId = null;
       r.plan.originalQuery = null;
+      r.plan.intake = null;
       r.plan.title = "Deleted plan";
       r.plan.graphJson = emptyGraph("Deleted plan");
       r.runs = {};
@@ -138,6 +150,36 @@ export class CivicService {
       r.sourcesByRevision = {};
       r.createResult = structuredClone(r.plan);
       return { id: planId };
+    });
+  }
+  async intake(owner: string, planId: string, input: IntakeInput) {
+    parse<IntakeInput>("IntakeInput", input);
+    return this.change(owner, planId, (r) => {
+      const hash = fingerprint({ kind: "intake-state", input });
+      const previous = r.operations[input.requestId];
+      if (previous) {
+        if (previous.hash !== hash) conflict("IDEMPOTENCY_CONFLICT");
+        return previous.result as Plan;
+      }
+      this.revision(r, input.expectedRevision);
+      const intake = r.plan.intake;
+      if (r.plan.state !== "draft" || !intake || ["preparing", "failed"].includes(intake.status))
+        conflict("INTAKE_NOT_READY");
+      const operation = input.operation;
+      if (operation.type === "set_answer") {
+        const q = intake.questions.find((q) => q.id === operation.questionId);
+        if (!q) throw new CivicError(400, "VALIDATION_ERROR", "Unknown intake question");
+        validateIntakeAnswer(q, operation.answer);
+        intake.answers[q.id] = structuredClone(operation.answer);
+      } else if (operation.type === "set_additional_context") intake.additionalContext = operation.value;
+      const complete = intakeComplete(intake);
+      if (operation.type === "confirm" && !complete) conflict("INTAKE_INCOMPLETE");
+      intake.brief = complete ? buildResearchBrief(r.plan.originalQuery ?? r.plan.title, intake) : null;
+      intake.status = operation.type === "confirm" ? "confirmed" : complete ? "ready" : "questions_ready";
+      intake.confirmedAt = operation.type === "confirm" ? now() : null;
+      this.changed(r);
+      r.operations[input.requestId] = { hash, result: structuredClone(r.plan) };
+      return r.plan;
     });
   }
   async state(owner: string, planId: string, input: StateInput) {
@@ -199,6 +241,10 @@ export class CivicService {
         r.plan.jurisdictionId = operation.jurisdictionId;
       }
       const oldRevision = r.plan.revision;
+      if (r.plan.intake && ["set_jurisdiction", "set_applicant_role"].includes(operation.type)) {
+        r.plan.intake.confirmedAt = null;
+        r.plan.intake.status = intakeComplete(r.plan.intake) ? "ready" : "questions_ready";
+      }
       r.plan.graphJson = evaluate(graph);
       this.changed(r);
       r.sourcesByRevision[String(r.plan.revision)] = r.sourcesByRevision[String(oldRevision)] ?? [];
@@ -226,7 +272,25 @@ export class CivicService {
       const chat = kind === "chat" ? (input as ChatInput) : null;
       const evidenceId = kind === "explanation" ? (input as ExplanationInput).evidenceId : null;
       if (chat?.intent === "generate" && r.plan.state !== "draft") conflict("PLAN_ALREADY_GENERATED");
+      if (chat?.intent === "generate" && (r.plan.intake?.status !== "confirmed" || !r.plan.intake.brief))
+        conflict("INTAKE_NOT_CONFIRMED");
       if (chat?.intent === "revise" && r.plan.state !== "ready") conflict("PLAN_NOT_READY");
+      if (chat?.intent === "intake") {
+        if (r.plan.state !== "draft") conflict("PLAN_ALREADY_GENERATED");
+        // A cancelled/failed intake keeps its reservation; resuming uses the fallback form.
+        if (r.plan.intake && !["preparing", "failed"].includes(r.plan.intake.status))
+          conflict("INTAKE_ALREADY_PREPARED");
+        r.plan.intake = {
+          id: r.plan.intake?.id ?? id(),
+          status: "preparing",
+          questions: [],
+          answers: {},
+          additionalContext: "",
+          brief: null,
+          confirmedAt: null,
+          intakeTurnsUsed: r.plan.intake?.intakeTurnsUsed ?? 0,
+        };
+      }
       if (chat && r.messages.some((m) => m.id === chat.message.id)) conflict("IDEMPOTENCY_CONFLICT");
       if (evidenceId) {
         const e = r.plan.graphJson.evidence.find((e) => e.id === evidenceId);
@@ -259,9 +323,46 @@ export class CivicService {
         evidenceId,
         events: [],
         dispatched: false,
-        sources: [],
+        // Retry synthesis for an unchanged brief using recent saved extracts, not another search cycle.
+        sources:
+          chat?.intent === "revise" &&
+          r.plan.graphJson.evaluation.warnings.some((w) => w.code === "SOURCE_REVIEW_ONLY")
+            ? structuredClone(
+                (r.sourcesByRevision[String(r.plan.revision)] ?? []).filter(
+                  (source) =>
+                    source.extractionStatus !== "failed" &&
+                    source.retrievedAt &&
+                    Date.parse(source.retrievedAt) > Date.now() - 86400000,
+                ),
+              )
+            : chat?.intent === "generate" && r.plan.intake?.brief
+              ? structuredClone(
+                  Object.values(r.runs)
+                    .filter(
+                      (previous) =>
+                        previous.run.intent === "generate" &&
+                        previous.run.status === "completed" &&
+                        previous.run.outcome === "insufficient_evidence" &&
+                        previous.researchBrief &&
+                        fingerprint(previous.researchBrief) === fingerprint(r.plan.intake!.brief),
+                    )
+                    .sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))[0]
+                    ?.sources.filter(
+                      (source) =>
+                        source.extractionStatus !== "failed" &&
+                        source.retrievedAt &&
+                        Date.parse(source.retrievedAt) > Date.now() - 86400000,
+                    ) ?? [],
+                )
+              : [],
         budget: { searches: 0, extractions: 0 },
         deadline: new Date(Date.now() + this.timeoutMs).toISOString(),
+        ...(chat?.intent === "generate" && r.plan.intake?.brief
+          ? {
+              researchBrief: structuredClone(r.plan.intake.brief),
+              intakeSnapshot: structuredClone(r.plan.intake),
+            }
+          : {}),
       };
       addEvent(record, "snapshot", run);
       r.runs[run.id] = record;
@@ -299,6 +400,7 @@ export class CivicService {
         record.run.finishedAt = now();
         record.run.updatedAt = now();
         r.plan.activeRunId = null;
+        if (record.run.intent === "intake" && r.plan.intake) r.plan.intake.status = "failed";
         addEvent(record, "cancelled", record.run);
       }
       return { runId, status: "cancelled" as const, finishedAt: record.run.finishedAt! };
@@ -347,6 +449,20 @@ export class CivicService {
       x.run.progress.sourcesFailed = x.sources.filter((s) => s.extractionStatus === "failed").length;
     });
   }
+  async reserveIntakeCall(planId: string, runId: string): Promise<boolean> {
+    const current = await this.workerRecord(planId, runId);
+    return this.change(current.owner, planId, (r) => {
+      const x = r.runs[runId];
+      if (terminal(x.run) || r.plan.activeRunId !== runId || x.run.intent !== "intake")
+        conflict("RUN_INACTIVE");
+      const intake = r.plan.intake;
+      if (!intake) conflict("INTAKE_NOT_READY");
+      if (intake.intakeTurnsUsed || x.intakeCallReserved) return false;
+      intake.intakeTurnsUsed = 1;
+      x.intakeCallReserved = true;
+      return true;
+    });
+  }
   async finish(
     planId: string,
     runId: string,
@@ -356,6 +472,7 @@ export class CivicService {
       graph?: Graph;
       resolution?: Run["resolution"];
       explanation?: Explanation;
+      intakeQuestions?: IntakeQuestion[];
     },
   ) {
     const current = await this.workerRecord(planId, runId);
@@ -364,6 +481,15 @@ export class CivicService {
       if (terminal(x.run) || r.plan.activeRunId !== runId)
         throw new CivicError(409, "RUN_INACTIVE", "Run is inactive");
       this.revision(r, x.run.baseRevision, true);
+      if (result.intakeQuestions) {
+        if (x.run.intent !== "intake" || !r.plan.intake) conflict("INTAKE_NOT_READY");
+        r.plan.intake.questions = structuredClone(result.intakeQuestions);
+        r.plan.intake.status = result.intakeQuestions.length ? "questions_ready" : "ready";
+        r.plan.intake.brief = result.intakeQuestions.length
+          ? null
+          : buildResearchBrief(r.plan.originalQuery ?? r.plan.title, r.plan.intake);
+        this.changed(r);
+      }
       if (result.graph) {
         if (!["generate", "revise"].includes(x.run.intent))
           throw new CivicError(400, "INVALID_GRAPH", "Read-only runs cannot commit graphs");
@@ -390,6 +516,13 @@ export class CivicService {
             return before && after && fingerprint(before) === fingerprint(after);
           }),
         );
+        // Intake answers are user declarations, not evidence. Copy only unchanged question meanings.
+        for (const before of x.intakeSnapshot?.questions ?? []) {
+          const answer = x.intakeSnapshot?.answers[before.id];
+          const after = graph.questions.find((q) => compatibleIntakeQuestion(before, q));
+          if (after && answer?.status === "answered" && answerMatches(after, answer.value))
+            graph.state.answers[after.id] = answer.value;
+        }
         graph.title = r.plan.title;
         graph.procedure!.versionId = id();
         r.plan.graphJson = evaluate(graph);
@@ -453,6 +586,7 @@ export class CivicService {
       x.run.finishedAt = now();
       x.run.updatedAt = now();
       current.plan.activeRunId = null;
+      if (x.run.intent === "intake" && current.plan.intake) current.plan.intake.status = "failed";
       addEvent(x, "failed", x.run);
     });
   }

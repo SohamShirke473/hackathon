@@ -37,7 +37,12 @@ const FRIENDLY: Record<string, string> = {
 
 async function request<T>(
   path: string,
-  init: { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal } = {}
+  init: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+  } = {}
 ): Promise<T> {
   const token = await getSessionToken();
   let res: Response;
@@ -55,13 +60,26 @@ async function request<T>(
     });
   } catch (error) {
     if ((error as Error).name === 'AbortError') throw error;
-    throw new ApiRequestError(0, 'NETWORK_ERROR', 'We couldn’t reach the server. Check your connection and that the API is running.');
+    throw new ApiRequestError(
+      0,
+      'NETWORK_ERROR',
+      'We couldn’t reach the server. Check your connection and that the API is running.'
+    );
   }
 
   if (!res.ok) {
-    const data = (await res.json().catch(() => null)) as { message?: string; code?: string; details?: Record<string, unknown> } | null;
+    const data = (await res.json().catch(() => null)) as {
+      message?: string;
+      code?: string;
+      details?: Record<string, unknown>;
+    } | null;
     const code = data?.code ?? (res.status === 401 ? 'UNAUTHORIZED' : res.status === 404 ? 'NOT_FOUND' : 'HTTP_ERROR');
-    throw new ApiRequestError(res.status, code, FRIENDLY[code] ?? data?.message ?? `Request failed (${res.status})`, data?.details);
+    throw new ApiRequestError(
+      res.status,
+      code,
+      FRIENDLY[code] ?? data?.message ?? `Request failed (${res.status})`,
+      data?.details
+    );
   }
   return (await res.json()) as T;
 }
@@ -110,8 +128,16 @@ async function readEventStream(res: Response, onEvent: (event: SseEvent) => void
       if (data.length === 0) continue;
       try {
         // The server sends the whole RunEvent envelope as data.
-        const parsed = JSON.parse(data.join('\n')) as { sequence?: number; type?: string; data?: unknown };
-        onEvent({ id: parsed.sequence ?? id, type: parsed.type ?? type, data: parsed.data ?? parsed });
+        const parsed = JSON.parse(data.join('\n')) as {
+          sequence?: number;
+          type?: string;
+          data?: unknown;
+        };
+        onEvent({
+          id: parsed.sequence ?? id,
+          type: parsed.type ?? type,
+          data: parsed.data ?? parsed,
+        });
       } catch {
         // Ignore malformed frames; polling will catch up.
       }
@@ -127,17 +153,33 @@ export const httpPlansApi: PlansApi = {
   getPlan: (planId) => request<Plan>(planPath(planId)),
 
   createPlan: (input: CreatePlanInput, idempotencyKey: string) =>
-    request<Plan>('/api/plans', { method: 'POST', body: input, headers: { 'Idempotency-Key': idempotencyKey } }),
+    request<Plan>('/api/plans', {
+      method: 'POST',
+      body: input,
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
 
   deletePlan: (planId) => request<{ id: string }>(planPath(planId), { method: 'DELETE' }),
 
   updatePlanState: (planId, input: StateInput) =>
-    request<Plan>(`${planPath(planId)}/state`, { method: 'PATCH', body: input }),
+    request<Plan>(`${planPath(planId)}/state`, {
+      method: 'PATCH',
+      body: input,
+    }),
+
+  updateIntake: (planId, input) =>
+    request<Plan>(`${planPath(planId)}/intake`, {
+      method: 'PATCH',
+      body: input,
+    }),
 
   listMessages: (planId) => request<MessageList>(`${planPath(planId)}/messages?limit=100`),
 
   submitChat: (planId, input: ChatInput) =>
-    request<ChatAccepted>(`${planPath(planId)}/chat`, { method: 'POST', body: input }),
+    request<ChatAccepted>(`${planPath(planId)}/chat`, {
+      method: 'POST',
+      body: input,
+    }),
 
   getRun: (planId, runId) => request<Run>(`${planPath(planId)}/runs/${encodeURIComponent(runId)}`),
 
@@ -161,11 +203,16 @@ export const httpPlansApi: PlansApi = {
           `${BASE}${planPath(planId)}/runs/${encodeURIComponent(runId)}/events${after !== null ? `?after=${after}` : ''}`,
           {
             signal,
-            headers: { Accept: 'text/event-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            headers: {
+              Accept: 'text/event-stream',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
           }
         );
-        if (res.status === 410) after = null; // cursor expired: reconnect fresh
-        else if (!res.ok || !res.body) break; // fall back to polling
+        if (res.status === 410)
+          after = null; // cursor expired: reconnect fresh
+        else if (!res.ok || !res.body)
+          break; // fall back to polling
         else {
           await readEventStream(res, (event) => {
             if (event.id !== null) after = event.id;
@@ -173,7 +220,11 @@ export const httpPlansApi: PlansApi = {
               update(event.data as Run);
             } else if (event.type === 'progress' && latest) {
               const progress = event.data as Pick<Run, 'stage' | 'progress'>;
-              update({ ...(latest as Run), stage: progress.stage, progress: progress.progress });
+              update({
+                ...(latest as Run),
+                stage: progress.stage,
+                progress: progress.progress,
+              });
             }
           });
           if (latest && isTerminalRun(latest)) break;

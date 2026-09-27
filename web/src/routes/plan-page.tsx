@@ -9,7 +9,6 @@ import { DraftPlan } from '@/features/plans/components/DraftPlan.tsx';
 import { PlanWorkspace } from '@/features/plans/components/PlanWorkspace.tsx';
 import { Questionnaire } from '@/features/plans/components/Questionnaire.tsx';
 import { usePlan, useUpdatePlanState } from '@/features/plans/hooks.ts';
-import { unansweredRequiredQuestions } from '@/features/plans/plan-view.ts';
 
 type Mode = { kind: 'auto' } | { kind: 'questions'; startQuestionId?: string };
 
@@ -33,7 +32,9 @@ export function PlanPage() {
     const notFound = plan.error instanceof ApiRequestError && plan.error.status === 404;
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-semibold">{notFound ? 'We couldn’t find this plan.' : 'We couldn’t load this plan.'}</h1>
+        <h1 className="text-2xl font-semibold">
+          {notFound ? 'We couldn’t find this plan.' : 'We couldn’t load this plan.'}
+        </h1>
         <p className="mt-2 text-muted-foreground">
           {notFound ? 'It may have been deleted.' : 'Check your connection and try again.'}
         </p>
@@ -52,8 +53,7 @@ export function PlanPage() {
   }
 
   const graph = plan.data.graphJson;
-  const mustAnswer = unansweredRequiredQuestions(graph).length > 0;
-  const showQuestions = mode.kind === 'questions' || mustAnswer;
+  const showQuestions = mode.kind === 'questions';
 
   return (
     <>
@@ -78,7 +78,7 @@ export function PlanPage() {
           saving={update.isPending}
           onSave={(questionId, value) => update.mutateAsync({ type: 'set_answer', questionId, value })}
           onDone={() => setMode({ kind: 'auto' })}
-          onCancel={!mustAnswer ? () => setMode({ kind: 'auto' }) : undefined}
+          onCancel={() => setMode({ kind: 'auto' })}
         />
       ) : (
         <PlanWorkspace

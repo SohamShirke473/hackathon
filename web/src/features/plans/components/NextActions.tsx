@@ -34,7 +34,9 @@ export function NextActions({ graph, view, onSelectStep, onEditAnswers }: NextAc
           </h2>
           {nextActionIds.length === 0 ? (
             <p className="mt-2 text-sm text-muted-foreground">
-              Nothing can be started right now. Check the blocked steps or answer the remaining questions.
+              {graph.evaluation.warnings.some(w => ['MISSING_EVIDENCE', 'CITATIONS_DROPPED', 'SOURCE_REVIEW_ONLY'].includes(w.code))
+                ? 'Research is incomplete. Review the available steps and their sources; missing evidence prevents us from confirming what is ready to do.'
+                : 'Nothing can be started right now. Check the blocked steps or answer the remaining questions.'}
             </p>
           ) : (
             <>

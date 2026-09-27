@@ -1,5 +1,14 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
-import type { Plan, Run, RunEvent, UIMessage, Explanation, ChatInput } from "./contracts.ts";
+import type {
+  Plan,
+  Run,
+  RunEvent,
+  UIMessage,
+  Explanation,
+  ChatInput,
+  PlanIntake,
+  ResearchBrief,
+} from "./contracts.ts";
 import type { ExtractedSource } from "./graph.ts";
 import { CivicError } from "./domain.ts";
 
@@ -13,6 +22,10 @@ export type RunRecord = {
   sources: ExtractedSource[];
   budget: { searches: number; extractions: number };
   deadline: string;
+  // Optional so jobs accepted before intake existed can still finish.
+  researchBrief?: ResearchBrief;
+  intakeSnapshot?: PlanIntake;
+  intakeCallReserved?: boolean;
 };
 export type RecordState = {
   owner: string;

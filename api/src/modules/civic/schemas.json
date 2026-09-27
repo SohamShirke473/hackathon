@@ -648,6 +648,16 @@
               "type": "null"
             }
           ]
+        },
+        "intake": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanIntake"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -893,7 +903,7 @@
         },
         "intent": {
           "type": "string",
-          "enum": ["generate", "revise", "ask"]
+          "enum": ["generate", "revise", "ask", "intake"]
         },
         "message": {
           "$ref": "#/$defs/UserMessageInput"
@@ -901,7 +911,7 @@
       },
       "required": ["requestId", "expectedRevision", "intent", "message"],
       "additionalProperties": false,
-      "description": "AI cannot silently record personal answers, availability or completion. Explicit state operations are required. generate researches a draft; revise may refresh sources and create a new research snapshot; ask never mutates. Preserve user declarations only for unchanged stable node/question meanings."
+      "description": "AI cannot silently record personal answers, availability or completion. Explicit state operations are required. generate researches a draft; revise may refresh sources and create a new research snapshot; ask never mutates. Preserve user declarations only for unchanged stable node/question meanings. intake prepares up to five contextual questions without retrieval. generate requires confirmed intake on new submissions; its remaining ordinary turns exclude the intake turn."
     },
     "ChatAccepted": {
       "type": "object",
@@ -952,7 +962,7 @@
         },
         "intent": {
           "type": "string",
-          "enum": ["generate", "revise", "ask", "simplify"]
+          "enum": ["generate", "revise", "ask", "simplify", "intake"]
         },
         "status": {
           "type": "string",
@@ -1001,7 +1011,8 @@
                 "needs_clarification",
                 "unsupported",
                 "insufficient_evidence",
-                "explanation_created"
+                "explanation_created",
+                "intake_ready"
               ]
             },
             {
@@ -1142,7 +1153,7 @@
         "resolution"
       ],
       "additionalProperties": false,
-      "description": "Terminal completed outcomes and fields must agree: graph_updated => committedRevision only, explanation_created => explanationId only, clarification/unsupported => matching resolution, other outcomes => all three null. queued/running have null outcome/error/finishedAt; failed has error and no committed result; cancelled has no committed result. Enforce lifecycle invariants beyond shape validation."
+      "description": "Terminal completed outcomes and fields must agree: graph_updated => committedRevision only, explanation_created => explanationId only, clarification/unsupported => matching resolution, other outcomes => all three null. queued/running have null outcome/error/finishedAt; failed has error and no committed result; cancelled has no committed result. Enforce lifecycle invariants beyond shape validation. intake_ready persists intake questions, has null committedRevision/explanationId/resolution, and leaves the plan draft."
     },
     "GraphResult": {
       "type": "object",
@@ -2259,7 +2270,8 @@
         }
       },
       "required": ["code", "message", "nodeIds", "evidenceIds"],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": " PARTIAL_RESEARCH identifies a partial roadmap; MISSING_EVIDENCE or INCOMPLETE_SOURCE on affected nodes controls uncertain readiness."
     },
     "EvaluatedStep": {
       "type": "object",
@@ -3498,6 +3510,337 @@
         "siteAvailability",
         "siteCheckedAt"
       ],
+      "additionalProperties": false
+    },
+    "IntakeAnswer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "answered"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "required": ["status", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "unknown"
+            }
+          },
+          "required": ["status"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "IntakeQuestion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        },
+        "topic": {
+          "enum": ["task", "location", "stage", "role", "context"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "type": {
+          "enum": ["boolean", "choice", "text", "number"]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["value", "label"],
+            "additionalProperties": false
+          },
+          "maxItems": 8
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": ["id", "topic", "text", "type", "options", "reason"],
+      "additionalProperties": false
+    },
+    "IntakeQuestions": {
+      "type": "object",
+      "properties": {
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IntakeQuestion"
+          },
+          "maxItems": 5
+        }
+      },
+      "required": ["questions"],
+      "additionalProperties": false
+    },
+    "ResearchBrief": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "originalQuery": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "confirmedContext": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "questionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "required": ["questionId", "question", "value"],
+            "additionalProperties": false
+          },
+          "maxItems": 5
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "questionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": ["questionId", "question"],
+            "additionalProperties": false
+          },
+          "maxItems": 5
+        },
+        "additionalContext": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "searchQuery": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "renderedText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "version",
+        "originalQuery",
+        "confirmedContext",
+        "unknowns",
+        "additionalContext",
+        "searchQuery",
+        "renderedText"
+      ],
+      "additionalProperties": false
+    },
+    "PlanIntake": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "enum": ["preparing", "questions_ready", "ready", "confirmed", "failed"]
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IntakeQuestion"
+          },
+          "maxItems": 5
+        },
+        "answers": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/IntakeAnswer"
+          },
+          "maxProperties": 5
+        },
+        "additionalContext": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "brief": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "intakeTurnsUsed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "questions",
+        "answers",
+        "additionalContext",
+        "brief",
+        "confirmedAt",
+        "intakeTurnsUsed"
+      ],
+      "additionalProperties": false
+    },
+    "IntakeOperation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "set_answer"
+            },
+            "questionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "answer": {
+              "$ref": "#/$defs/IntakeAnswer"
+            }
+          },
+          "required": ["type", "questionId", "answer"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "set_additional_context"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 1000
+            }
+          },
+          "required": ["type", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "confirm"
+            }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "IntakeInput": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "operation": {
+          "$ref": "#/$defs/IntakeOperation"
+        }
+      },
+      "required": ["requestId", "expectedRevision", "operation"],
       "additionalProperties": false
     }
   }

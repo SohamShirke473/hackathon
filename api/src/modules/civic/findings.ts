@@ -1,0 +1,209 @@
+import { z } from "zod";
+import type { Graph, Plan, StepNode } from "./contracts.ts";
+import { CivicError, emptyGraph, fingerprint, id, unknownWhy } from "./domain.ts";
+import { validateGraph, type ExtractedSource } from "./graph.ts";
+
+const citation = z.object({
+  sourceId: z.string(),
+  passageId: z.string().min(1).optional(),
+  excerpt: z.string().min(1).max(1200).optional(),
+}).refine(ref => !!ref.passageId || !!ref.excerpt, "Select a passageId or supply an exact excerpt");
+
+/** Stable server-owned quotations avoid asking the model to retype PDF/Markdown formatting. */
+export function sourcePassages(source: ExtractedSource, maxChars = Infinity) {
+  const passages: Array<{ id: string; text: string }> = [];
+  for (let offset = 0; offset < source.markdown.length;) {
+    let end = Math.min(offset + 1100, source.markdown.length);
+    if (end < source.markdown.length) {
+      const window = source.markdown.slice(offset, end);
+      const boundary = window.lastIndexOf("\n\n");
+      if (boundary > 300) end = offset + boundary + 2;
+      else if (window.lastIndexOf(" ") > 300) end = offset + window.lastIndexOf(" ") + 1;
+    }
+    if (end > maxChars) break;
+    const text = source.markdown.slice(offset, end).trim();
+    if (text) passages.push({ id: `passage_${fingerprint([source.id, source.versionId, offset]).slice(0, 16)}`, text });
+    offset = end;
+  }
+  return passages;
+}
+export const findingsSchema = z.object({
+  summary: z.string().min(1).max(1800),
+  steps: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(150),
+        description: z.string().min(1).max(1800),
+        citation,
+      }),
+    )
+    .min(1)
+    .max(6),
+  // Relations must have their own quotation; array order never implies a dependency.
+  dependencies: z
+    .array(z.object({ before: z.number().int().min(0), after: z.number().int().min(0), citation }))
+    .max(8),
+  unknowns: z.array(z.string().min(1).max(350)).max(6),
+});
+export type Findings = z.infer<typeof findingsSchema>;
+
+export function findingsGraph(plan: Plan, input: unknown, sources: ExtractedSource[]): Graph {
+  const findings = findingsSchema.parse(input);
+  const resolve = (ref: z.infer<typeof citation>) => {
+    const source = sources.find(s => s.id === ref.sourceId);
+    return { sourceId: ref.sourceId, excerpt: ref.passageId
+      ? (source && sourcePassages(source).find(p => p.id === ref.passageId)?.text) || ""
+      : ref.excerpt ?? "" };
+  };
+  const steps = findings.steps.map(step => ({ ...step, citation: resolve(step.citation) }));
+  const dependencies = findings.dependencies.map(dep => ({ ...dep, citation: resolve(dep.citation) }));
+  const textKey = (text: string) => text.replace(/\s+/g, " ").trim();
+  const grounded = (ref: { sourceId: string; excerpt: string }) =>
+    !!ref.excerpt.trim() && sources.some(
+      (source) => source.id === ref.sourceId && source.extractionStatus !== "failed" &&
+        !!source.retrievedAt && textKey(source.markdown).includes(textKey(ref.excerpt)),
+    );
+  // A bad quotation must not discard other findings that have exact source support.
+  // Claim meaning is still checked by the verifier after assembling this partial graph.
+  const kept = steps.map((step, index) => ({ step, index })).filter(({ step }) => grounded(step.citation));
+  if (!kept.length) throw new CivicError(400, "INVALID_GRAPH", "No findings have exact source quotations");
+  const graph = emptyGraph(plan.title);
+  const jurisdictionId = plan.jurisdictionId ?? "unverified-jurisdiction";
+  graph.dataMode = "research";
+  graph.procedure = {
+    id: `research_${plan.id}`,
+    versionId: id(),
+    jurisdictionId,
+    title: plan.title,
+    status: "research",
+  };
+  const cite = (claim: string, ref: { sourceId: string; excerpt: string }) => {
+    const source = sources.find(
+      (s) => s.id === ref.sourceId && s.extractionStatus !== "failed" && s.markdown.trim(),
+    );
+    if (!source) throw new CivicError(400, "INVALID_GRAPH", "Finding references an unavailable source");
+    const evidenceId = `evidence_${graph.evidence.length + 1}`;
+    graph.evidence.push({
+      id: evidenceId,
+      claimId: evidenceId,
+      claimText: claim,
+      sourceId: source.id,
+      sourceVersionId: source.versionId,
+      sourceTitle: source.title,
+      sourceUrl: source.finalUrl ?? source.url,
+      sourceType:
+        source.authority === "official"
+          ? "official"
+          : source.authority === "community"
+            ? "community"
+            : "third_party",
+      jurisdictionId,
+      excerpt: ref.excerpt,
+      pageNumber: null,
+      section: null,
+      fetchedAt: source.retrievedAt!,
+      publishedDate: null,
+      effectiveDate: null,
+      reviewedAt: null,
+      reviewStatus: "unreviewed",
+    });
+    return [evidenceId];
+  };
+  graph.nodes = kept.map(({ step, index }): StepNode => ({
+    id: `step_${index + 1}`,
+    kind: "step",
+    title: step.title,
+    description: step.description,
+    evidenceIds: cite(`${step.title}: ${step.description}`, step.citation),
+    reviewStatus: "unreviewed",
+    conditionId: null,
+    actionable: false,
+    department: null,
+    office: null,
+    applicationUrl: null,
+    formUrl: null,
+    fee: { status: "unknown", amount: null, currency: null, note: null, evidenceIds: [] },
+    why: unknownWhy(),
+  }));
+  for (const [index, dependency] of dependencies.entries()) {
+    const before = graph.nodes.find((node) => node.id === `step_${dependency.before + 1}`),
+      after = graph.nodes.find((node) => node.id === `step_${dependency.after + 1}`);
+    if (!before || !after || before === after || !grounded(dependency.citation)) continue;
+    const evidenceIds = cite(`${before.title} is a prerequisite for ${after.title}`, dependency.citation);
+    const groupId = `group_${index + 1}`;
+    graph.requirementGroups.push({
+      id: groupId,
+      targetStepId: after.id,
+      mode: "all",
+      memberNodeIds: [before.id],
+      conditionId: null,
+      evidenceIds,
+    });
+    graph.edges.push({
+      id: `edge_${index + 1}`,
+      sourceNodeId: before.id,
+      targetStepId: after.id,
+      requirementGroupId: groupId,
+      evidenceIds,
+    });
+  }
+  graph.evaluation.warnings = [
+    {
+      code: "RESEARCH_NOT_REVIEWED",
+      message: "Source-based research; not officially verified.",
+      nodeIds: [],
+      evidenceIds: [],
+    },
+    {
+      code: "PARTIAL_RESEARCH",
+      message: "Showing the findings gathered so far. Only explicitly supported dependencies are connected.",
+      nodeIds: [],
+      evidenceIds: [],
+    },
+    {
+      code: "MISSING_EVIDENCE",
+      message:
+        findings.unknowns.join(" ") ||
+        "Completeness, local applicability, required documents, fees and timelines need verification.",
+      nodeIds: [],
+      evidenceIds: [],
+    },
+  ];
+  if (kept.length < steps.length) graph.evaluation.warnings.push({
+    code: "CITATIONS_DROPPED",
+    message: `${steps.length - kept.length} proposed step(s) could not be matched to source passages and were omitted. This is not a complete procedure.`,
+    nodeIds: [], evidenceIds: [],
+  });
+  return validateGraph(graph, sources);
+}
+
+/** Last resort: show the actual extracts, never turn an unverified summary into rules. */
+export function sourceReviewGraph(plan: Plan, sources: ExtractedSource[]): Graph | null {
+  const readable = sources
+    .filter((s) => s.extractionStatus !== "failed" && s.markdown.trim() && s.retrievedAt)
+    .slice(0, 6);
+  if (!readable.length) return null;
+  const graph = findingsGraph(
+    plan,
+    {
+      summary: "Extracted sources are available; procedural details could not be verified.",
+      steps: readable.map((s) => ({
+        title: `Review source: ${s.title}`.slice(0, 150),
+        description: s.markdown.trim().slice(0, 1200),
+        citation: { sourceId: s.id, excerpt: s.markdown.trim().slice(0, 1200) },
+      })),
+      dependencies: [],
+      unknowns: [
+        "These cards show source extracts, not verified procedure steps. No process order or document requirements have been inferred.",
+      ],
+    },
+    readable,
+  );
+  graph.evaluation.warnings.push({
+    code: "SOURCE_REVIEW_ONLY",
+    message: "Research could not verify a procedure. This graph preserves the extracted sources for review.",
+    nodeIds: [],
+    evidenceIds: [],
+  });
+  return graph;
+}

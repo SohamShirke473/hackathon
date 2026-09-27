@@ -8,6 +8,7 @@ import type {
   ChatInput,
   CreatePlanInput,
   ExplanationInput,
+  IntakeInput,
   RecoveryInput,
   Source,
   StateInput,
@@ -97,11 +98,17 @@ export function civicRouter(service: () => CivicService, owner: Owner) {
       const result = page(plans, pagination.parse(req.query), (p) => p.id, `plans:${owner(req)}`);
       res.json({
         ...result,
-        data: result.data.map(({ graphJson: _graph, originalQuery: _query, ...p }) => {
-          void _graph;
-          void _query;
-          return p;
-        }),
+        data: result.data.map((p) => ({
+          id: p.id,
+          title: p.title,
+          state: p.state,
+          revision: p.revision,
+          activeRunId: p.activeRunId,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+          procedureVersionId: p.procedureVersionId,
+          jurisdictionId: p.jurisdictionId,
+        })),
       });
     }),
   );
@@ -143,6 +150,14 @@ export function civicRouter(service: () => CivicService, owner: Owner) {
       );
       res.status(202).location(accepted.statusUrl).json(accepted);
     }),
+  );
+  router.patch(
+    "/:planId/intake",
+    asyncHandler(async (req, res) =>
+      res.json(
+        await service().intake(owner(req), req.params.planId, parse<IntakeInput>("IntakeInput", req.body)),
+      ),
+    ),
   );
   router.get(
     "/:planId/messages",
@@ -284,14 +299,12 @@ export function civicRouter(service: () => CivicService, owner: Owner) {
         throw new CivicError(400, "VALIDATION_ERROR", "Future event cursor");
       if (cursor !== undefined && cursor < first - 1)
         throw new CivicError(410, "EVENT_CURSOR_EXPIRED", "Reload saved resources and reconnect");
-      res
-        .status(200)
-        .set({
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "X-Accel-Buffering": "no",
-        });
+      res.status(200).set({
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
       res.flushHeaders();
       let closed = false;
       res.on("close", () => {

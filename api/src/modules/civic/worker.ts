@@ -8,6 +8,8 @@ import { validateGraph, type ExtractedSource } from "./graph.ts";
 import { modelFacingSource, type Retrieval, type SearchHit } from "./providers.ts";
 import type { Decision, ModelDriver } from "./agent.ts";
 import { CivicService } from "./service.ts";
+import { fallbackIntakeQuestions, validateIntakeQuestions } from "./research-brief.ts";
+import { findingsGraph, findingsSchema, sourcePassages, sourceReviewGraph } from "./findings.ts";
 
 export type Checkpoint = <T>(name: string, task: () => Promise<T>) => Promise<T>;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as JSONValue;
@@ -17,7 +19,7 @@ async function decided(
   label: string,
   messages: ModelMessage[],
   signal: AbortSignal,
-  mode: "research" | "simplify" | "verify" = "research",
+  mode: "research" | "simplify" | "verify" | "intake" | "synthesize" = "research",
 ): Promise<Decision> {
   const decision = await model.decide(messages, signal, mode);
   logger.info(
@@ -34,10 +36,10 @@ async function decided(
 }
 /** Verify prompts only need claims plus short excerpts, not full source text. */
 const leanEvidence = <T extends { excerpt: string }>(evidence: T[]): T[] =>
-  evidence.map((e) => ({ ...e, excerpt: e.excerpt.slice(0, 1000) }));
+  evidence.map((e) => ({ ...e, excerpt: e.excerpt.slice(0, 1200) }));
 const shortError = (error: unknown) =>
   error instanceof CivicError
-    ? { code: error.code, message: error.message }
+    ? { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) }
     : { code: "TOOL_FAILED", message: "Tool failed; do not invent missing source content." };
 /**
  * A rejected submitRoadmap resends the whole proposed graph on every later
@@ -73,7 +75,53 @@ export async function researchWorkflow(
   });
   const job = initial.job,
     plan = initial.plan;
-  const sites = await checkpoint("source-registry", () => retrieval.registry());
+  if (job.run.intent === "intake") {
+    // No source registry or retrieval is needed to ask for user context.
+    const questions = await checkpoint("intake-model", async () => {
+      await service.workerRecord(planId, runId);
+      if (!(await service.reserveIntakeCall(planId, runId))) return fallbackIntakeQuestions(plan);
+      try {
+        const result = await decided(
+          model,
+          "intake-model",
+          [
+            {
+              role: "user",
+              content: JSON.stringify({
+                originalQuery: plan.originalQuery ?? plan.title,
+                jurisdictionId: plan.jurisdictionId,
+                applicantRole: plan.graphJson.state.applicantRole,
+              }),
+            },
+          ],
+          new AbortController().signal,
+          "intake",
+        );
+        if (result.calls.length !== 1 || result.calls[0].name !== "deliverIntakeQuestions")
+          return fallbackIntakeQuestions(plan);
+        return validateIntakeQuestions(result.calls[0].input);
+      } catch {
+        // Preserve cancellation/deletion; ordinary provider/shape errors use a free fallback form.
+        await service.workerRecord(planId, runId);
+        return fallbackIntakeQuestions(plan);
+      }
+    });
+    return checkpoint("commit-intake", () =>
+      service.finish(planId, runId, {
+        outcome: "intake_ready",
+        intakeQuestions: questions,
+        text: questions.length
+          ? "Answer a few questions, then review your research summary."
+          : "Review your research summary before building the roadmap.",
+      }),
+    );
+  }
+  const remainingResearchTurns = Math.max(
+    0,
+    env.RESEARCH_MAX_TURNS - (job.intakeSnapshot?.intakeTurnsUsed ?? 0),
+  );
+  const reusedSources = job.sources.filter((s) => s.extractionStatus !== "failed" && s.markdown.trim());
+  const sites = reusedSources.length ? [] : await checkpoint("source-registry", () => retrieval.registry());
   // No run-level time budget: research runs until the turn budget ends, the model
   // finishes, or the provider/Inngest layer gives up. The persisted deadline is
   // informational only and is never enforced here.
@@ -86,6 +134,9 @@ export async function researchWorkflow(
     content: JSON.stringify({
       intent: job.run.intent,
       goal: plan.originalQuery,
+      researchBrief: job.researchBrief ?? null,
+      intakeQuestions: job.intakeSnapshot?.questions ?? [],
+      remainingResearchTurns,
       request: job.input?.message.parts,
       state: plan.graphJson.state,
       jurisdictionId: plan.jurisdictionId,
@@ -221,10 +272,12 @@ export async function researchWorkflow(
   // Failures here are not fatal: the model can still search itself.
   let initialSearches: Array<{ scope: "curated" | "discover"; query: string; results: SearchHit[] }> | null =
     null;
-  const goal = plan.originalQuery?.trim() ?? "";
-  if (job.run.intent !== "ask" && goal.length >= 3) {
+  const goal = job.researchBrief?.searchQuery ?? plan.originalQuery?.trim() ?? "";
+  if (!reusedSources.length && job.run.intent !== "ask" && remainingResearchTurns > 0 && goal.length >= 3) {
     const query = goal.slice(0, 500);
-    const scopes = (["curated", "discover"] as const).filter((scope) => scope === "discover" || sites.length);
+    const scopes = (["curated", "discover"] as const)
+      .filter((scope) => scope === "discover" || sites.length)
+      .slice(0, env.RESEARCH_MAX_SEARCHES);
     searchCount = scopes.length;
     await stage("initial-searching", "searching");
     initialSearches = await Promise.all(
@@ -289,10 +342,34 @@ export async function researchWorkflow(
   // disallow further searching/extracting: it must synthesize the best possible answer
   // from what was already gathered (a partial roadmap or a concrete finishWithoutGraph
   // summary) instead of the run just going quiet with a generic refusal.
-  const wrapUpTurns = 2;
-  for (let turn = 0; turn < env.RESEARCH_MAX_TURNS + wrapUpTurns; turn++) {
-    const wrapUp = turn >= env.RESEARCH_MAX_TURNS;
-    if (turn === env.RESEARCH_MAX_TURNS)
+  const wrapUpTurns = env.RESEARCH_FINALISATION_TURNS;
+  let partialRequested = false;
+  let synthesisTurns = 0;
+  let synthesisRequested = reusedSources.length > 0;
+  let synthesisFeedback = "";
+  let connectionRepairRequested = false;
+  let coverageRepairRequested = false;
+  let bestVerifiedPartial: Graph | null = null;
+  for (let turn = 0; turn < remainingResearchTurns + wrapUpTurns; turn++) {
+    // Persist the branch inputs so later source writes cannot change earlier replayed decisions.
+    const currentSources = await checkpoint(
+      `synthesis-context-${turn}`,
+      async () => (await check()).runs[runId].sources,
+    );
+    const readableSources = currentSources.filter(
+      (s) => s.extractionStatus !== "failed" && s.markdown.trim(),
+    );
+    const synthesize =
+      ["generate", "revise"].includes(job.run.intent) &&
+      readableSources.length > 0 &&
+      (synthesisRequested || turn >= remainingResearchTurns);
+    if (synthesize && synthesisTurns >= wrapUpTurns) break;
+    if (synthesize) {
+      synthesisRequested = true;
+      synthesisTurns++;
+    }
+    const wrapUp = synthesize || turn >= remainingResearchTurns;
+    if (turn === remainingResearchTurns)
       messages.push({
         role: "user",
         content:
@@ -305,9 +382,44 @@ export async function researchWorkflow(
     await stage(`planning-${turn}`, "planning");
     const decision = await checkpoint(`model-${turn}`, async () => {
       await check();
-      return decided(model, `model-${turn}`, messages, signal());
+      if (!synthesize) return decided(model, `model-${turn}`, messages, signal());
+      try {
+        return await decided(
+          model,
+          `model-${turn}`,
+          [
+            {
+              role: "user",
+              content: JSON.stringify({
+                goal: plan.originalQuery,
+                researchBrief: job.researchBrief ?? plan.intake?.brief,
+                request: job.input?.message.parts,
+                feedback: synthesisFeedback,
+                sources: readableSources.map((s) => ({
+                  id: s.id,
+                  title: s.title,
+                  url: s.finalUrl ?? s.url,
+                  authority: s.authority,
+                  passages: sourcePassages(s, env.MODEL_SOURCE_CHARS),
+                })),
+              }),
+            },
+          ],
+          signal(),
+          "synthesize",
+        );
+      } catch {
+        await check();
+        return { calls: [], messages: [], text: "" } satisfies Decision;
+      }
     });
     messages.push(...decision.messages);
+    // Some models emit several candidate findings in one response. Validate one candidate
+    // instead of discarding all usable work as a terminal-call batching violation.
+    if (synthesize && decision.calls.length > 1 && decision.calls.every(c => c.name === "submitFindings")) {
+      const valid = decision.calls.filter(c => findingsSchema.safeParse(c.input).success);
+      decision.calls = [valid[0] ?? decision.calls[0]];
+    }
     compactRejectedRoadmaps(messages);
     if (!decision.calls.length) {
       // Text-only reply despite toolChoice "required": nudge and continue; turns stay bounded.
@@ -318,7 +430,7 @@ export async function researchWorkflow(
       continue;
     }
     const terminal = decision.calls.filter((c) =>
-      ["submitRoadmap", "requestClarification", "finishWithoutGraph"].includes(c.name),
+      ["submitFindings", "submitRoadmap", "requestClarification", "finishWithoutGraph"].includes(c.name),
     );
     if (terminal.length && decision.calls.length !== 1) {
       // A terminal call batched with others is a protocol violation, not a fatal error:
@@ -354,6 +466,14 @@ export async function researchWorkflow(
       const key = `tool-${turn}-${index}`;
       let output: unknown;
       if (call.name === "requestClarification") {
+        if (job.run.intent !== "ask" && readableSources.length) {
+          synthesisRequested = true;
+          output = {
+            error: "Use the saved context to submit a partial graph; keep unresolved facts unknown.",
+          };
+          work[index] = async () => output;
+          continue;
+        }
         const parsed = z
           .object({ message: z.string().min(1), questions: z.array(z.unknown()).min(1).max(5) })
           .safeParse(call.input);
@@ -416,6 +536,32 @@ export async function researchWorkflow(
           continue;
         }
         const value = parsed.data;
+        if (["generate", "revise"].includes(job.run.intent) && readableSources.length) {
+          synthesisRequested = true;
+          output = {
+            error:
+              "Sources have already been extracted. Finish with submitFindings instead of a text-only result.",
+          };
+          work[index] = async () => output;
+          continue;
+        }
+        if (
+          job.run.intent !== "ask" &&
+          value.outcome === "insufficient_evidence" &&
+          !partialRequested &&
+          turn < remainingResearchTurns + wrapUpTurns - 1
+        ) {
+          const current = await check();
+          if (current.runs[runId].sources.some((s) => s.extractionStatus !== "failed" && s.markdown.trim())) {
+            partialRequested = true;
+            output = {
+              error:
+                "Before finishing without a graph, use the remaining turns to submit the smallest source-supported partial roadmap. Keep unknown details null and flag incomplete coverage. Only finish without a graph if no procedural structure is supported.",
+            };
+            work[index] ??= async () => output;
+            continue;
+          }
+        }
         // answer_only only makes sense for "ask" intent (answering from an already-saved
         // roadmap); a generate/revise run must produce a graph, a clarification or an
         // explicit coverage gap. Reject and let the model retry with unsupported or
@@ -487,13 +633,16 @@ export async function researchWorkflow(
           }),
         );
       }
-      if (call.name === "submitRoadmap") {
+      if (call.name === "submitRoadmap" || call.name === "submitFindings") {
         await stage(`validating-${turn}`, "validating");
         const validation = await checkpoint(key, async () => {
           const current = await check();
           const sources = current.runs[runId].sources;
           try {
-            const graph = validateGraph(call.input, sources);
+            const graph =
+              call.name === "submitFindings"
+                ? findingsGraph(plan, call.input, sources)
+                : validateGraph(call.input, sources);
             if (graph.dataMode !== "research" || !graph.nodes.length || !graph.evidence.length)
               throw new CivicError(
                 400,
@@ -502,6 +651,24 @@ export async function researchWorkflow(
               );
             if (plan.jurisdictionId && graph.procedure?.jurisdictionId !== plan.jurisdictionId)
               throw new CivicError(400, "INVALID_GRAPH", "Research changed the explicit jurisdiction");
+            if (
+              (wrapUp || partialRequested || job.researchBrief?.unknowns.length) &&
+              !graph.evaluation.warnings.some((w) => w.code === "PARTIAL_RESEARCH")
+            ) {
+              graph.evaluation.warnings.push({
+                code: "PARTIAL_RESEARCH",
+                message:
+                  "This roadmap contains the supported findings so far. Some details may still be unresolved.",
+                nodeIds: [],
+                evidenceIds: [],
+              });
+              graph.evaluation.warnings.push({
+                code: "MISSING_EVIDENCE",
+                message: "Research coverage is incomplete. Verify the unresolved requirements before acting.",
+                nodeIds: graph.nodes.filter((n) => n.kind === "step").map((n) => n.id),
+                evidenceIds: [],
+              });
+            }
             for (const source of sources.filter((s) => s.partial))
               if (graph.evidence.some((e) => e.sourceId === source.id))
                 graph.evaluation.warnings.push({
@@ -516,6 +683,21 @@ export async function researchWorkflow(
           }
         });
         if (validation.graph) {
+          // Give an unconnected multi-step result one bounded chance to recover omitted links.
+          // The next response still needs exact quotations and semantic verification; an
+          // unsupported connection is never manufactured just to join the cards.
+          if (call.name === "submitFindings" && validation.graph.nodes.length > 1 &&
+              !validation.graph.edges.length && !connectionRepairRequested &&
+              synthesisTurns < wrapUpTurns && turn + 1 < remainingResearchTurns + wrapUpTurns) {
+            connectionRepairRequested = true;
+            synthesisRequested = true;
+            synthesisFeedback = "The proposed multi-step graph contains no dependencies. Recheck the saved official process instructions for prerequisites between these steps: " +
+              validation.graph.nodes.map(node => node.title).join("; ") +
+              ". Add every supported connection with its exact quotation. If no connection is supported, retain the steps, leave dependencies empty and explain the missing relationship in unknowns. Do not invent an edge.";
+            output = { error: synthesisFeedback };
+            work[index] = async () => output;
+            continue;
+          }
           const checked = await checkpoint(`verify-claims-${turn}`, async () => {
             await check();
             return decided(
@@ -525,24 +707,62 @@ export async function researchWorkflow(
                 {
                   role: "user",
                   content: JSON.stringify({
-                    task: "Verify each procedure step, requirement, fee, office, condition, AND/OR relation and independence claim against these exact cited excerpts. Detect invented specifics and unsupported relations. This is a source-grounding check, not official verification.",
+                    task: "Verify each procedure step and summary, requirement, fee, office, condition, AND/OR relation and independence claim against these exact cited excerpts. Detect invented specifics and unsupported relations. Preserve conditional applicability; a directory address does not establish where police verification occurs. This is a source-grounding check, not official verification.",
                     graph: { ...validation.graph, evidence: leanEvidence(validation.graph.evidence) },
+                    summary: call.name === "submitFindings"
+                      ? validation.graph.nodes.map((node) => `${node.title}: ${node.description}`).join("\n\n")
+                      : null,
                   }),
                 },
               ],
               signal(),
               "verify",
-            );
+            ).catch(async (error: unknown) => {
+              if (!synthesize) throw error;
+              await check();
+              return { calls: [], messages: [], text: "" } satisfies Decision;
+            });
           });
-          const verdict = z
+          const verdictResult = z
             .object({ supported: z.boolean(), reasons: z.array(z.string()) })
-            .parse(checked.calls.find((c) => c.name === "verify")?.input);
+            .safeParse(checked.calls.find((c) => c.name === "verify")?.input);
+          const verdict = verdictResult.success
+            ? verdictResult.data
+            : { supported: false, reasons: ["Grounding verification did not return a valid verdict."] };
           if (verdict.supported) {
+            if (call.name === "submitFindings") {
+              const graph = validation.graph;
+              if (!bestVerifiedPartial || graph.nodes.length > bestVerifiedPartial.nodes.length ||
+                  (graph.nodes.length === bestVerifiedPartial.nodes.length && graph.edges.length > bestVerifiedPartial.edges.length))
+                bestVerifiedPartial = graph;
+              const proposed = findingsSchema.parse(call.input);
+              const dropped = proposed.steps.filter((_step, index) => !graph.nodes.some(node => node.id === `step_${index + 1}`));
+              if ((dropped.length || graph.nodes.length === 1) && !coverageRepairRequested &&
+                  synthesisTurns < wrapUpTurns && turn + 1 < remainingResearchTurns + wrapUpTurns) {
+                coverageRepairRequested = true;
+                synthesisRequested = true;
+                synthesisFeedback = JSON.stringify({
+                  task: "Recover the incomplete roadmap before finishing. Rebuild all source-supported steps from the supplied passages using citation.sourceId and citation.passageId. The server copies the exact quotation; do not retype it. Cover the full relevant process from the confirmed stage, including supported prerequisites. A single fragment is not adequate when the sources describe several steps. A one-step answer is allowed only if the evidence genuinely supports no more; explain remaining coverage gaps. Never invent steps to reach a count.",
+                  retained: graph.nodes.map(node => node.title),
+                  omittedForCitationMismatch: dropped.map(step => step.title),
+                });
+                output = { error: synthesisFeedback };
+                work[index] = async () => output;
+                continue;
+              }
+              // A later repair must not replace a richer verified candidate with fewer steps.
+              validation.graph = bestVerifiedPartial;
+            }
             await stage(`saving-${turn}`, "saving");
             return checkpoint(`commit-${turn}`, () =>
               service.finish(planId, runId, {
                 outcome: "graph_updated",
-                text: "Your researched roadmap is ready. Check its sources and unresolved details before acting.",
+                text:
+                  call.name === "submitFindings"
+                    ? validation.graph!.nodes.map((node) => `${node.title}: ${node.description}`).join("\n\n")
+                    : validation.graph!.evaluation.warnings.some((w) => w.code === "PARTIAL_RESEARCH")
+                      ? "Your partial roadmap is ready. Open the graph to review the supported steps and unresolved details."
+                      : "Your researched roadmap is ready. Check its sources and unresolved details before acting.",
                 graph: validation.graph as Graph,
               }),
             );
@@ -552,6 +772,7 @@ export async function researchWorkflow(
             reasons: verdict.reasons,
           };
         } else output = validation.error;
+        synthesisFeedback = JSON.stringify(output);
       } else if (call.name === "searchSites") {
         if (wrapUp) {
           output = {
@@ -581,11 +802,12 @@ export async function researchWorkflow(
             output = {
               error: `Unknown siteIds: ${unknownIds.join(", ")}. Use only these IDs: ${sites.map((s) => s.slug).join(", ")}.`,
             };
-          else if (++searchCount > 3)
+          else if (searchCount >= env.RESEARCH_MAX_SEARCHES)
             output = {
               error: "Search budget exhausted. Use existing sources or report insufficient evidence.",
             };
           else {
+            searchCount++;
             const domains =
               input.scope === "curated"
                 ? sites
@@ -623,7 +845,12 @@ export async function researchWorkflow(
           const fresh = input.urls.filter((url) => !seen.has(new URL(url).href));
           const notAllowed = fresh.filter((url) => !allowed.has(new URL(url).href));
           // Still never fetched; the model is told to use search results instead of failing the run.
-          if (notAllowed.length)
+          if (!fresh.length) {
+            synthesisRequested = readableSources.length > 0;
+            output = {
+              error: "These URLs were already extracted. Use their saved content to produce the graph now.",
+            };
+          } else if (notAllowed.length)
             output = {
               error: `Only URLs returned by searchSites or listed in the source registry can be extracted. Not allowed: ${notAllowed.join(", ")}`,
             };
@@ -679,6 +906,19 @@ export async function researchWorkflow(
     // Even in this worst case (the model never reached a valid terminal call), surface
     // whatever was actually found instead of a bare refusal.
     const current = await check();
+    if (bestVerifiedPartial) return service.finish(planId, runId, {
+      outcome: "graph_updated", graph: bestVerifiedPartial,
+      text: "Only part of the procedure could be supported. " + bestVerifiedPartial.nodes.map(node => `${node.title}: ${node.description}`).join("\n\n"),
+    });
+    if (["generate", "revise"].includes(job.run.intent)) {
+      const graph = sourceReviewGraph(plan, current.runs[runId].sources);
+      if (graph)
+        return service.finish(planId, runId, {
+          outcome: "graph_updated",
+          graph,
+          text: "Your research graph is ready. The extracted sources are preserved as review cards because a complete procedure could not be verified. Open each card for its exact source text; document requirements, process order and other gaps remain unverified.",
+        });
+    }
     const found = current.runs[runId].sources.filter((s) => s.extractionStatus !== "failed");
     const summary = found.length
       ? ` Sources found so far: ${found.map((s) => `${s.title} (${s.finalUrl ?? s.url})`).join("; ")}.`

@@ -3,9 +3,7 @@ import { AlertTriangle, ListChecks, Network, Pencil } from 'lucide-react';
 
 import { Button } from '@/components/ui/button.tsx';
 import { Progress } from '@/components/ui/progress.tsx';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet.tsx';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
-import { useMediaQuery } from '@/hooks/use-media-query.ts';
 import type { Plan, StateOperation } from '@/lib/api/types.ts';
 import { RoadmapGraph } from '@/features/graph/RoadmapGraph.tsx';
 import { STATUS_LEGEND, buildPlanView } from '../plan-view.ts';
@@ -13,6 +11,7 @@ import { NextActions } from './NextActions.tsx';
 import { PlanChat } from './PlanChat.tsx';
 import { StepChecklist } from './StepChecklist.tsx';
 import { StepDetails } from './StepDetails.tsx';
+import { useMessages } from '../hooks.ts';
 
 type ViewMode = 'map' | 'checklist';
 
@@ -25,19 +24,23 @@ interface PlanWorkspaceProps {
   onEditAnswers: (questionId?: string) => void;
 }
 
-/** Graph on the left (dominant), details drawer on the right (design doc §3). */
+/** Content grows with the page; the map keeps its own usable canvas size. */
 export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswers }: PlanWorkspaceProps) {
   const graph = plan.graphJson;
+  const messages = useMessages(plan.id);
+  const result = [...(messages.data?.data ?? [])].reverse().find(message =>
+    message.role === 'assistant' && message.metadata?.evidenceIds?.some(id => graph.evidence.some(e => e.id === id))
+  );
   const view = useMemo(() => buildPlanView(graph), [graph]);
   const [mode, setMode] = useState<ViewMode>('map');
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   const { progress, warnings } = graph.evaluation;
   const NOTICE_CODES = ['SYNTHETIC_FIXTURE', 'RESEARCH_NOT_REVIEWED'];
   const alerts = warnings.filter((w) => !NOTICE_CODES.includes(w.code));
   const isSample = graph.dataMode === 'synthetic';
   const isResearch = graph.dataMode === 'research';
+  const unresolvedQuestions = graph.questions.filter((q) => graph.state.answers[q.id] == null);
 
   const details = selectedStepId ? (
     <StepDetails
@@ -58,14 +61,18 @@ export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswe
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 py-4 lg:h-[calc(100svh-3.5rem)]">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-4 py-4 [overflow-wrap:anywhere]">
       {/* Roadmap header */}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">{graph.procedure?.title}</p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight sm:text-[28px]">{plan.title}</h1>
           <div className="mt-3 flex max-w-md items-center gap-3">
-            <Progress value={progress.percent ?? 0} aria-label="Plan progress" className="flex-1 [&_[data-slot=progress-track]]:h-2" />
+            <Progress
+              value={progress.percent ?? 0}
+              aria-label="Plan progress"
+              className="flex-1 [&_[data-slot=progress-track]]:h-2"
+            />
             <span className="shrink-0 text-sm font-medium tabular-nums">
               {progress.completed} of {progress.total} steps done
             </span>
@@ -89,6 +96,35 @@ export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswe
         </div>
       </header>
 
+      {result && (
+        <details open className="rounded-lg border bg-card px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">Research result</summary>
+          <p className="mt-2 text-sm whitespace-pre-wrap">
+            {result.parts.filter(part => part.type === 'text').map(part => part.text).join('\n')}
+          </p>
+        </details>
+      )}
+
+      {view.steps.length > 1 && ![...view.prerequisites.values()].some(ids => ids.length > 0) && (
+        <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+          Connections are not verified yet. These findings are shown separately because the saved research
+          has not established which steps must come first.
+        </p>
+      )}
+
+      {unresolvedQuestions.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3" role="status">
+          <p className="text-sm">
+            Your graph is ready to view. {unresolvedQuestions.length}{' '}
+            {unresolvedQuestions.length === 1 ? 'question remains' : 'questions remain'}; affected steps may need more
+            information.
+          </p>
+          <Button variant="outline" onClick={() => onEditAnswers(unresolvedQuestions[0].id)}>
+            Review questions
+          </Button>
+        </div>
+      )}
+
       {alerts.map((w) => (
         <div
           key={w.code + w.nodeIds.join()}
@@ -101,22 +137,30 @@ export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswe
       ))}
 
       {updateError && (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-medium">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-medium"
+        >
           {updateError}
         </p>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section aria-label={mode === 'map' ? 'Steps map' : 'Steps checklist'} className="flex min-h-0 flex-col gap-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section aria-label={mode === 'map' ? 'Steps map' : 'Steps checklist'} className="flex min-w-0 flex-col gap-2">
           {mode === 'map' ? (
             <>
-              <div className="h-[60svh] min-h-[420px] lg:h-auto lg:min-h-0 lg:flex-1">
-                <RoadmapGraph graph={graph} view={view} selectedStepId={selectedStepId} onSelectStep={setSelectedStepId} />
+              <div className="h-[65svh] min-h-[420px]">
+                <RoadmapGraph
+                  graph={graph}
+                  view={view}
+                  selectedStepId={selectedStepId}
+                  onSelectStep={setSelectedStepId}
+                />
               </div>
               <Legend />
             </>
           ) : (
-            <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+            <div>
               <StepChecklist
                 view={view}
                 selectedStepId={selectedStepId}
@@ -128,12 +172,12 @@ export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswe
           )}
         </section>
 
-        {/* Right drawer on desktop; next actions below the map on mobile */}
+        {/* Details remain in page flow, beside the map or below it on small screens. */}
         <aside
           aria-label={selectedStepId ? 'Step details' : 'Next actions'}
-          className="rounded-xl border bg-card p-4 lg:min-h-0 lg:overflow-y-auto"
+          className="min-w-0 rounded-xl border bg-card p-4"
         >
-          {isDesktop && details ? details : nextActions}
+          {details ?? nextActions}
         </aside>
       </div>
 
@@ -145,23 +189,16 @@ export function PlanWorkspace({ plan, saving, updateError, onUpdate, onEditAnswe
         </p>
       )}
 
-      {/* Mobile: step details as a bottom sheet */}
-      {!isDesktop && (
-        <Sheet open={selectedStepId !== null} onOpenChange={(open) => !open && setSelectedStepId(null)}>
-          <SheetContent side="bottom" className="max-h-[85svh] overflow-y-auto rounded-t-2xl p-4" showCloseButton={false}>
-            <SheetTitle className="sr-only">Step details</SheetTitle>
-            <SheetDescription className="sr-only">What this step needs and how to complete it.</SheetDescription>
-            {details}
-          </SheetContent>
-        </Sheet>
-      )}
     </div>
   );
 }
 
 function Legend() {
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-muted-foreground" aria-label="Legend">
+    <ul
+      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-muted-foreground"
+      aria-label="Legend"
+    >
       {STATUS_LEGEND.map(({ key, label, icon: Icon, solid }) => (
         <li key={key} className="inline-flex items-center gap-1.5">
           <span className={`flex size-4 items-center justify-center rounded-full ${solid}`}>

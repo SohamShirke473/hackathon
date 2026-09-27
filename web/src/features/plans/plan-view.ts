@@ -69,7 +69,7 @@ const STATUS: Record<StepStatusKey, Omit<StepStatus, 'key'>> = {
     solid: 'bg-destructive text-white',
   },
   unknown: {
-    label: 'Needs your answer',
+    label: 'Needs verification',
     icon: CircleHelp,
     badge: 'bg-warning/15 text-warning-foreground',
     border: 'border-warning/60',
@@ -93,7 +93,8 @@ export function stepStatus(evaluated: EvaluatedStep | undefined): StepStatus {
     else if (evaluated.trafficLight === 'PREPARE') key = 'prepare';
     else if (evaluated.trafficLight === 'BLOCKED') key = 'blocked';
   }
-  return { key, ...STATUS[key] };
+  return { key, ...STATUS[key], ...(key === 'unknown' && evaluated?.unresolvedConditionIds.length
+    ? { label: 'Needs your answer' } : {}) };
 }
 
 export const STATUS_LEGEND = (['ready', 'prepare', 'blocked', 'unknown', 'done', 'notNeeded'] as const).map((key) => ({
@@ -115,8 +116,12 @@ export interface PlanView {
 }
 
 export function buildPlanView(graph: Graph): PlanView {
-  const steps = graph.nodes.filter((n): n is StepNode => n.kind === 'step');
-  const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
+  // The UI supplies numbering; discard model-added prefixes such as "2)" or "Step 2:".
+  const displayNodes = graph.nodes.map((node) => node.kind === 'step'
+    ? { ...node, title: node.title.replace(/^(?:step\s+)?\d+\s*[.):-]\s*/i, '').trim() || node.title }
+    : node);
+  const steps = displayNodes.filter((n): n is StepNode => n.kind === 'step');
+  const nodeById = new Map(displayNodes.map((n) => [n.id, n]));
   const prerequisites = new Map<string, string[]>(steps.map((s) => [s.id, []]));
   const dependents = new Map<string, string[]>(steps.map((s) => [s.id, []]));
 

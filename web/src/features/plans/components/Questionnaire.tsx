@@ -39,11 +39,17 @@ export function Questionnaire({
   onCancel,
 }: QuestionnaireProps) {
   const [index, setIndex] = useState(() => {
-    if (startQuestionId) return Math.max(0, questions.findIndex((q) => q.id === startQuestionId));
+    if (startQuestionId)
+      return Math.max(
+        0,
+        questions.findIndex((q) => q.id === startQuestionId)
+      );
     const firstUnanswered = questions.findIndex((q) => answers[q.id] == null);
     return firstUnanswered === -1 ? 0 : firstUnanswered;
   });
-  const [drafts, setDrafts] = useState<Record<string, AnswerValue>>(() => ({ ...answers }));
+  const [drafts, setDrafts] = useState<Record<string, AnswerValue>>(() => ({
+    ...answers,
+  }));
   const [error, setError] = useState<string | null>(null);
 
   const question = questions[index];
@@ -106,11 +112,13 @@ export function Questionnaire({
         <fieldset className="space-y-6" aria-describedby={`${question.id}-hint`}>
           <div>
             {isRequired ? (
-              <Badge variant="outline" className="h-6 px-2.5">Required</Badge>
+              <Badge variant="outline" className="h-6 px-2.5">
+                Required
+              </Badge>
             ) : (
               <Badge className="h-6 bg-optional/12 px-2.5 text-optional">Optional — you can skip this</Badge>
             )}
-            <legend className="mt-3 text-2xl font-semibold leading-snug tracking-tight sm:text-[26px]">
+            <legend className="mt-3 text-2xl leading-snug font-semibold tracking-tight sm:text-[26px]">
               {question.text}
             </legend>
             {question.hint && (
@@ -189,12 +197,12 @@ export function Questionnaire({
   );
 }
 
-function AnswerInput({
+export function AnswerInput({
   question,
   value,
   onChange,
 }: {
-  question: Question;
+  question: Pick<Question, 'id' | 'text' | 'type' | 'options'>;
   value: AnswerValue;
   onChange: (value: AnswerValue) => void;
 }) {
@@ -248,6 +256,7 @@ function AnswerInput({
       <Input
         id={id}
         type={question.type === 'number' ? 'number' : 'text'}
+        maxLength={1000}
         inputMode={question.type === 'number' ? 'decimal' : undefined}
         value={value === null ? '' : String(value)}
         onChange={(e) =>

@@ -12,6 +12,7 @@ import {
   BackgroundVariant,
   Controls,
   MarkerType,
+  Panel,
   ReactFlow,
   type EdgeTypes,
   type Node,
@@ -129,15 +130,23 @@ export function RoadmapGraph({ graph, view, selectedStepId, onSelectStep }: Road
         nodesFocusable={false}
         edgesFocusable={false}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
-        minZoom={0.3}
-        maxZoom={1.6}
+        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+        minZoom={0.1}
+        maxZoom={4}
+        zoomOnScroll={false}
+        zoomActivationKeyCode="Control"
+        zoomOnPinch
+        panOnScroll={false}
+        preventScrolling={false}
         proOptions={{ hideAttribution: true }}
         style={{ background: 'transparent' }}
         aria-label="Plan steps and how they depend on each other"
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--border)" />
-        <Controls showInteractive={false} position="bottom-right" />
+        <Controls showInteractive={false} position="top-right" fitViewOptions={{ padding: 0.2, maxZoom: 1 }} className="[&>button]:!h-11 [&>button]:!w-11" />
+        <Panel position="bottom-left" className="max-w-[75%] rounded-md border bg-card/95 px-2 py-1 text-xs text-muted-foreground">
+          Use + / − to zoom. Ctrl + scroll or pinch also zooms. Drag to move the graph.
+        </Panel>
       </ReactFlow>
     </div>
   );

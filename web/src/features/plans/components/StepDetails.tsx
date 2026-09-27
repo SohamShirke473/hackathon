@@ -106,8 +106,8 @@ export function StepDetails({ graph, view, stepId, saving, onSelectStep, onAnswe
         </Callout>
       )}
       {status.key === 'unknown' && (
-        <Callout tone="warning" title="Answer needed">
-          <p>{question ? question.text : 'We need more information to know if this step applies to you.'}</p>
+        <Callout tone="warning" title={question ? 'Answer needed' : 'Needs verification'}>
+          <p>{question ? question.text : 'The available sources do not fully verify this step or its requirements. Review the cited evidence and unresolved details.'}</p>
           {question && (
             <Button className="mt-3 h-11 w-full" onClick={() => onAnswerQuestion(question.id)}>
               Answer this question <ArrowRight />

@@ -20,6 +20,8 @@ import {
   type Run,
   type StateInput,
   type UIMessage,
+  type PlanIntake,
+  type IntakeInput,
 } from '../types.ts';
 import { ApiRequestError, type PlansApi } from '../client-types.ts';
 import { answerQuestion } from './chat-answers.ts';
@@ -33,6 +35,12 @@ const LATENCY_MS = 150;
 const ANSWER_DELAY_MS = 900;
 
 interface StoredPlan {
+  originalQuery?: string;
+  phase?: 'draft' | 'ready';
+  intake?: PlanIntake | null;
+  createKey?: string;
+  createHash?: string;
+  operations?: Record<string, { hash: string; result: Plan | ChatAccepted }>;
   id: string;
   templateId: string;
   title: string;
@@ -47,7 +55,12 @@ type Store = Record<string, StoredPlan>;
 let memoryStore: Store | null = null;
 
 function emptyState(): PersonalState {
-  return { answers: {}, declaredRequirementIds: [], completedStepIds: [], applicantRole: null };
+  return {
+    answers: {},
+    declaredRequirementIds: [],
+    completedStepIds: [],
+    applicantRole: null,
+  };
 }
 
 function seedStore(): Store {
@@ -123,7 +136,7 @@ function appendMessage(planId: string, message: UIMessage) {
   saveMessages({ ...all, [planId]: [...(all[planId] ?? []), message] });
 }
 
-const delay = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), LATENCY_MS));
+const delay = <T>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), LATENCY_MS));
 
 function templateFor(stored: StoredPlan): ProcedureTemplate {
   const template = PROCEDURE_TEMPLATES.find((t) => t.id === stored.templateId);
@@ -137,10 +150,16 @@ function toPlan(stored: StoredPlan): Plan {
   return {
     id: stored.id,
     title: stored.title,
-    originalQuery: null,
-    state: 'ready',
+    originalQuery: stored.originalQuery ?? null,
+    state: stored.phase ?? 'ready',
+    intake: stored.intake ?? null,
     revision: stored.revision,
-    graphJson: { ...template.graph, title: stored.title, state: stored.state, evaluation },
+    graphJson: {
+      ...template.graph,
+      title: stored.title,
+      state: stored.state,
+      evaluation,
+    },
     activeRunId: null,
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,
@@ -184,7 +203,9 @@ function templateForQuery(query: string): ProcedureTemplate {
   return PROCEDURE_TEMPLATES[shop ? 1 : 0];
 }
 
-export const mockPlansApi: PlansApi = {
+export const mockPlansApi: PlansApi & {
+  updateIntake(planId: string, input: IntakeInput): Promise<Plan>;
+} = {
   isMock: true,
 
   async listPlans(): Promise<PlanList> {
@@ -198,12 +219,23 @@ export const mockPlansApi: PlansApi = {
     return delay(toPlan(getStored(planId)));
   },
 
-  async createPlan(input: CreatePlanInput): Promise<Plan> {
+  async createPlan(input: CreatePlanInput, idempotencyKey: string): Promise<Plan> {
+    const existing = Object.values(loadStore()).find((p) => p.createKey === idempotencyKey);
+    if (existing) {
+      if (existing.createHash !== JSON.stringify(input))
+        throw new ApiRequestError(409, 'IDEMPOTENCY_CONFLICT', 'The create request changed.');
+      return delay(toPlan(existing));
+    }
     const template =
       PROCEDURE_TEMPLATES.find((t) => t.id === input.templateId) ?? templateForQuery(input.query ?? input.title ?? '');
     const now = new Date().toISOString();
     const stored: StoredPlan = {
       id: crypto.randomUUID(),
+      originalQuery: input.query,
+      phase: 'draft',
+      intake: null,
+      createKey: idempotencyKey,
+      createHash: JSON.stringify(input),
       templateId: template.id,
       title: input.title?.trim() || template.title,
       state: emptyState(),
@@ -254,7 +286,10 @@ export const mockPlansApi: PlansApi = {
         if (!graph.nodes.some((n) => n.id === op.stepId && n.kind === 'step')) {
           throw new ApiRequestError(400, 'VALIDATION_ERROR', 'Unknown step.');
         }
-        state = { ...state, completedStepIds: toggle(state.completedStepIds, op.stepId, op.completed) };
+        state = {
+          ...state,
+          completedStepIds: toggle(state.completedStepIds, op.stepId, op.completed),
+        };
         break;
       case 'set_requirement_available':
         if (!graph.nodes.some((n) => n.id === op.requirementId && n.kind === 'requirement')) {
@@ -272,18 +307,192 @@ export const mockPlansApi: PlansApi = {
         throw new ApiRequestError(400, 'VALIDATION_ERROR', 'Jurisdiction can only change on a draft plan.');
     }
 
-    const next: StoredPlan = { ...stored, state, revision: stored.revision + 1, updatedAt: new Date().toISOString() };
+    const next: StoredPlan = {
+      ...stored,
+      state,
+      revision: stored.revision + 1,
+      updatedAt: new Date().toISOString(),
+    };
     saveStore({ ...loadStore(), [planId]: next });
     return delay(toPlan(next));
   },
 
   async listMessages(planId: string): Promise<MessageList> {
     getStored(planId);
-    return delay({ data: loadMessages()[planId] ?? [], pagination: { limit: 100, nextCursor: null } });
+    return delay({
+      data: loadMessages()[planId] ?? [],
+      pagination: { limit: 100, nextCursor: null },
+    });
+  },
+
+  async updateIntake(planId: string, input: IntakeInput): Promise<Plan> {
+    const stored = structuredClone(getStored(planId));
+    const hash = JSON.stringify(input);
+    const previous = stored.operations?.[input.requestId];
+    if (previous) {
+      if (previous.hash !== hash) throw new ApiRequestError(409, 'IDEMPOTENCY_CONFLICT', 'The request changed.');
+      return delay(previous.result as Plan);
+    }
+    if (input.expectedRevision !== stored.revision)
+      throw new ApiRequestError(409, 'REVISION_CONFLICT', 'Reload this plan before saving.');
+    const intake = stored.intake;
+    if (!intake || stored.phase !== 'draft')
+      throw new ApiRequestError(409, 'INTAKE_NOT_READY', 'Prepare questions first.');
+    const op = input.operation;
+    if (op.type === 'set_answer') {
+      const q = intake.questions.find((q) => q.id === op.questionId);
+      if (!q) throw new ApiRequestError(400, 'VALIDATION_ERROR', 'Unknown question.');
+      if (op.answer.status === 'answered') {
+        const value = op.answer.value;
+        if (
+          (q.type === 'boolean' && typeof value !== 'boolean') ||
+          (q.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) ||
+          (['text', 'choice'].includes(q.type) &&
+            (typeof value !== 'string' || !value.trim() || value.length > 1000)) ||
+          (q.type === 'choice' && !q.options.some((o) => o.value === value))
+        )
+          throw new ApiRequestError(400, 'VALIDATION_ERROR', 'Check your answer.');
+      }
+      intake.answers[q.id] = op.answer;
+    } else if (op.type === 'set_additional_context') {
+      if (op.value.length > 1000) throw new ApiRequestError(400, 'VALIDATION_ERROR', 'Context is too long.');
+      intake.additionalContext = op.value;
+    }
+    const complete = intake.questions.every((q) => Object.hasOwn(intake.answers, q.id));
+    if (op.type === 'confirm' && !complete)
+      throw new ApiRequestError(409, 'INTAKE_INCOMPLETE', 'Answer each question or choose Not sure.');
+    const confirmedContext = intake.questions.flatMap((q) => {
+      const a = intake.answers[q.id];
+      return a?.status === 'answered' ? [{ questionId: q.id, question: q.text, value: a.value }] : [];
+    });
+    const unknowns = intake.questions
+      .filter((q) => intake.answers[q.id]?.status !== 'answered')
+      .map((q) => ({ questionId: q.id, question: q.text }));
+    intake.brief = complete
+      ? {
+          version: 1,
+          originalQuery: stored.originalQuery ?? stored.title,
+          confirmedContext,
+          unknowns,
+          additionalContext: intake.additionalContext,
+          searchQuery: [stored.originalQuery, ...confirmedContext.map((c) => c.value)].join(' ').slice(0, 500),
+          renderedText: [
+            stored.originalQuery,
+            ...confirmedContext.map((c) => `${c.question}: ${c.value}`),
+            ...unknowns.map((q) => `Unknown: ${q.question}`),
+            intake.additionalContext,
+          ].join('\n'),
+        }
+      : null;
+    if (intake.brief && intake.brief.renderedText.length > 8000)
+      throw new ApiRequestError(400, 'BRIEF_TOO_LONG', 'Shorten your context.');
+    intake.status = op.type === 'confirm' ? 'confirmed' : complete ? 'ready' : 'questions_ready';
+    intake.confirmedAt = op.type === 'confirm' ? new Date().toISOString() : null;
+    stored.revision++;
+    stored.updatedAt = new Date().toISOString();
+    const result = toPlan(stored);
+    stored.operations = {
+      ...stored.operations,
+      [input.requestId]: { hash, result },
+    };
+    saveStore({ ...loadStore(), [planId]: stored });
+    return delay(result);
   },
 
   async submitChat(planId: string, input: ChatInput): Promise<ChatAccepted> {
     const stored = getStored(planId);
+    if (input.intent === 'intake' || input.intent === 'generate') {
+      const hash = JSON.stringify(input);
+      const previous = stored.operations?.[input.requestId];
+      if (previous) {
+        if (previous.hash !== hash) throw new ApiRequestError(409, 'IDEMPOTENCY_CONFLICT', 'The request changed.');
+        return delay(previous.result as ChatAccepted);
+      }
+      if (input.expectedRevision !== stored.revision)
+        throw new ApiRequestError(409, 'REVISION_CONFLICT', 'Reload this plan before continuing.');
+      if (stored.phase !== 'draft')
+        throw new ApiRequestError(409, 'PLAN_ALREADY_GENERATED', 'This plan already has a graph.');
+      if (input.intent === 'intake') {
+        if (stored.intake) throw new ApiRequestError(409, 'INTAKE_ALREADY_PREPARED', 'Questions are already saved.');
+        stored.intake = {
+          id: crypto.randomUUID(),
+          status: 'questions_ready',
+          answers: {},
+          additionalContext: '',
+          brief: null,
+          confirmedAt: null,
+          intakeTurnsUsed: 1,
+          questions: [
+            {
+              id: 'intake_location',
+              topic: 'location',
+              text: 'Which city and state is this for?',
+              type: 'text',
+              options: [],
+              reason: 'Procedures can vary by location.',
+            },
+            {
+              id: 'intake_stage',
+              topic: 'stage',
+              text: 'What stage are you at?',
+              type: 'choice',
+              options: [
+                { value: 'not_started', label: 'Not started' },
+                { value: 'submitted', label: 'Application submitted' },
+              ],
+              reason: 'This helps focus on your next steps.',
+            },
+          ],
+        };
+      } else {
+        if (stored.intake?.status !== 'confirmed')
+          throw new ApiRequestError(409, 'INTAKE_NOT_CONFIRMED', 'Confirm the summary first.');
+        stored.phase = 'ready';
+      }
+      const at = new Date().toISOString();
+      const runId = crypto.randomUUID();
+      const base = `/api/plans/${planId}/runs/${runId}`;
+      const result: ChatAccepted = {
+        planId,
+        runId,
+        requestId: input.requestId,
+        status: 'completed',
+        statusUrl: base,
+        eventsUrl: `${base}/events`,
+        cancelUrl: `${base}/cancel`,
+      };
+      runs.set(runId, {
+        id: runId,
+        planId,
+        requestId: input.requestId,
+        intent: input.intent,
+        status: 'completed',
+        stage: 'done',
+        baseRevision: stored.revision,
+        committedRevision: input.intent === 'generate' ? stored.revision + 1 : null,
+        progress: {
+          sourcesDiscovered: 0,
+          sourcesExtracted: 0,
+          sourcesFailed: 0,
+        },
+        outcome: input.intent === 'intake' ? 'intake_ready' : 'graph_updated',
+        assistantMessageId: null,
+        error: null,
+        createdAt: at,
+        updatedAt: at,
+        finishedAt: at,
+        explanationId: null,
+        resolution: null,
+      });
+      stored.revision++;
+      stored.updatedAt = at;
+      stored.operations = {
+        ...stored.operations,
+        [input.requestId]: { hash, result },
+      };
+      saveStore({ ...loadStore(), [planId]: stored });
+      return delay(result);
+    }
     if (input.intent !== 'ask') {
       throw new ApiRequestError(400, 'VALIDATION_ERROR', 'Only questions are supported until research is available.');
     }
@@ -299,7 +508,13 @@ export const mockPlansApi: PlansApi = {
       id: input.message.id,
       role: 'user',
       parts: [{ type: 'text', text }],
-      metadata: { runId, createdAt: now, completionState: 'complete', sourceIds: [], evidenceIds: [] },
+      metadata: {
+        runId,
+        createdAt: now,
+        completionState: 'complete',
+        sourceIds: [],
+        evidenceIds: [],
+      },
     });
 
     const run: Run = {
@@ -325,7 +540,7 @@ export const mockPlansApi: PlansApi = {
 
     setTimeout(() => {
       const current = loadStore()[planId];
-      if (!current) return;
+      if (!current || isTerminalRun(runs.get(runId)!)) return;
       const answer = answerQuestion(toPlan(current), text);
       const messageId = crypto.randomUUID();
       const finishedAt = new Date().toISOString();
@@ -372,7 +587,12 @@ export const mockPlansApi: PlansApi = {
 
   async cancelRun(planId: string, runId: string) {
     const run = await this.getRun(planId, runId);
-    if (!isTerminalRun(run)) runs.set(runId, { ...run, status: 'cancelled', finishedAt: new Date().toISOString() });
+    if (!isTerminalRun(run))
+      runs.set(runId, {
+        ...run,
+        status: 'cancelled',
+        finishedAt: new Date().toISOString(),
+      });
     return { runId, status: 'cancelled' };
   },
 

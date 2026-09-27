@@ -152,10 +152,21 @@ test("Clerk verifies session signatures and isolates every owned resource over H
   const chat = {
     requestId: randomUUID(),
     expectedRevision: 1,
-    intent: "generate",
+    intent: "intake",
     message: { id: randomUUID(), role: "user", parts: [{ type: "text", text: input.query }] },
   };
   await request(path + "/chat", bob, "POST", chat, 404);
+  await request(
+    path + "/intake",
+    bob,
+    "PATCH",
+    {
+      requestId: randomUUID(),
+      expectedRevision: 1,
+      operation: { type: "confirm" },
+    },
+    404,
+  );
   await request(
     path + "/explanations",
     bob,

@@ -2,13 +2,13 @@ openapi: 3.1.0
 info:
   title: Civic Task Navigator â€” Frontend API
   version: 0.2.3-draft
-  description: 'Implemented Clerk-authenticated API contract; all 19 operations have deterministic HTTP
+  description: 'Implemented Clerk-authenticated API contract; operations have deterministic HTTP
     coverage and the real Clerk middleware has signature/ownership tests. Live PostgreSQL, Exa, Firecrawl,
     NIM and Inngest acceptance is pending private configuration. AUTH_MODE=local-test uses one loopback-only
     test identity and is forbidden in production. Clerk mode verifies active session tokens and derives
     ownership from the verified user ID. Unauthenticated requests return 401 JSON; other users'' resources
     return 404. The user has authorized Clerk integration independently of the pending live research-provider
-    checks. Current scope: user query -> AI SDK tool loop -> Exa search -> Firecrawl extraction -> source-grounded
+    checks. Current scope: user query -> saved intake Q&A -> confirmed research brief -> AI SDK tool loop -> Exa search -> Firecrawl extraction -> source-grounded
     JSON roadmap saved in PostgreSQL. Inngest runs survive disconnect. Knowledge-graph implementation,
     Neo4j queries/ingestion and publication are deferred and are not dependencies. The server validates
     graph/evidence and computes practical progress from explicit personal state; this is not official
@@ -297,30 +297,33 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/plans/{planId}/chat:
     parameters:
-    - $ref: '#/components/parameters/PlanId'
+    - $ref: "#/components/parameters/PlanId"
     post:
       operationId: submitChat
       tags:
       - Chat
       summary: Accept a durable research/chat turn
       description: Returns 202 JSON, never an AI SDK stream. Persist message/run and reliably dispatch
-        Inngest work. Closing the page does not cancel it. generate requires draft; revise requires ready;
-        ask never mutates graph. Validate expectedRevision and reject concurrent turns. requestId is unique
-        across state/chat/explanation within this plan; exact replay returns the same run ID/current status,
-        checked before revision or active-run restrictions. Changed input or reused message ID returns
-        409. Keep request/message IDs on uncertain retries. Use Exa for search and Firecrawl for selected-page/PDF
-        extraction, then AI SDK synthesis and server validation to produce a source-grounded research
-        graph. No Neo4j lookup, ingestion or published-knowledge prerequisite. Missing user context returns
-        needs_clarification with questions/options in resolution; save typed answers and submit a new
-        generate action. Source gaps return insufficient_evidence; unsupported task/context returns unsupported.
-        Extraction/provider failure is a failed run. AI-extracted civic claims remain unreviewed and must
-        cite actual stored excerpts; missing/conflicting facts stay unknown. revise may produce a new
-        snapshot version after freshness checks; preserve state only for unchanged stable meanings and
-        flag invalidated declarations/completion. Commit atomically against base revision/version. Text
-        cannot silently record answers, documents, completion or applicant role.
+        Inngest work. Closing the page does not cancel it. generate requires draft; revise requires
+        ready; ask never mutates graph. Validate expectedRevision and reject concurrent turns.
+        requestId is unique across state/chat/explanation within this plan; exact replay returns the
+        same run ID/current status, checked before revision or active-run restrictions. Changed input
+        or reused message ID returns 409. Keep request/message IDs on uncertain retries. Use Exa for
+        search and Firecrawl for selected-page/PDF extraction, then AI SDK synthesis and server
+        validation to produce a source-grounded research graph. No Neo4j lookup, ingestion or
+        published-knowledge prerequisite. Missing user context returns needs_clarification with
+        questions/options in resolution; save typed answers and submit a new generate action. Source
+        gaps return insufficient_evidence; unsupported task/context returns unsupported.
+        Extraction/provider failure is a failed run. AI-extracted civic claims remain unreviewed and
+        must cite actual stored excerpts; missing/conflicting facts stay unknown. revise may produce a
+        new snapshot version after freshness checks; preserve state only for unchanged stable meanings
+        and flag invalidated declarations/completion. Commit atomically against base revision/version.
+        Text cannot silently record answers, documents, completion or applicant role. New generate
+        submissions require confirmed intake; otherwise return 409 INTAKE_NOT_CONFIRMED. Use intent
+        intake first, save answers via PATCH intake, then confirm.
       x-implementation-status: implemented-clerk-live-research-validation-pending
       responses:
-        '202':
+        "202":
           description: Accepted or recovered existing run. This is not a completed graph.
           headers:
             Location:
@@ -328,39 +331,39 @@ paths:
                 type: string
               example: /api/plans/11111111-1111-4111-8111-111111111111/runs/22222222-2222-4222-8222-222222222222
             x-request-id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ChatAccepted'
+                $ref: "#/components/schemas/ChatAccepted"
               examples:
                 default:
-                  $ref: '#/components/examples/ChatAccepted'
-        '400':
-          $ref: '#/components/responses/Error400'
-        '401':
-          $ref: '#/components/responses/Error401'
-        '404':
-          $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
-        '413':
-          $ref: '#/components/responses/Error413'
-        '429':
-          $ref: '#/components/responses/Error429'
-        '500':
-          $ref: '#/components/responses/Error500'
-        '503':
-          $ref: '#/components/responses/Error503'
+                  $ref: "#/components/examples/ChatAccepted"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ChatInput'
+              $ref: "#/components/schemas/ChatInput"
             examples:
               default:
-                $ref: '#/components/examples/SubmitChat'
+                $ref: "#/components/examples/SubmitChat"
   /api/plans/{planId}/messages:
     parameters:
     - $ref: '#/components/parameters/PlanId'
@@ -994,6 +997,52 @@ paths:
             examples:
               RecoveryInput:
                 $ref: '#/components/examples/RecoveryInput'
+  /api/plans/{planId}/intake:
+    parameters:
+    - $ref: "#/components/parameters/PlanId"
+    patch:
+      operationId: updatePlanIntake
+      tags:
+      - Plans
+      summary: Save intake context or confirm the research brief
+      description: Authenticated owner only. Save one typed answer (including explicit unknown),
+        additional context, or confirm. Answers must match persisted questions. Confirmation requires
+        every question visited. Stale revision, active run, or unavailable intake returns 409. Exact
+        requestId replays are idempotent; changes invalidate confirmation. Intake data is user
+        context, never source evidence.
+      x-implementation-status: implemented-clerk-live-research-validation-pending
+      responses:
+        "200":
+          description: Update one personal-state declaration.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plan"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "500":
+          $ref: "#/components/responses/Error500"
+        "503":
+          $ref: "#/components/responses/Error503"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntakeInput"
 components:
   securitySchemes:
     ClerkBearer:
@@ -1596,7 +1645,7 @@ components:
         originalQuery:
           anyOf:
           - type: string
-          - type: 'null'
+          - type: "null"
         state:
           type: string
           enum:
@@ -1606,12 +1655,12 @@ components:
           type: integer
           minimum: 1
         graphJson:
-          $ref: '#/components/schemas/Graph'
+          $ref: "#/components/schemas/Graph"
         activeRunId:
           anyOf:
           - type: string
             format: uuid
-          - type: 'null'
+          - type: "null"
         createdAt:
           type: string
           format: date-time
@@ -1622,12 +1671,16 @@ components:
           anyOf:
           - type: string
             minLength: 1
-          - type: 'null'
+          - type: "null"
         jurisdictionId:
           anyOf:
           - type: string
             minLength: 1
-          - type: 'null'
+          - type: "null"
+        intake:
+          anyOf:
+          - $ref: "#/components/schemas/PlanIntake"
+          - type: "null"
       required:
       - id
       - title
@@ -1818,8 +1871,9 @@ components:
           - generate
           - revise
           - ask
+          - intake
         message:
-          $ref: '#/components/schemas/UserMessageInput'
+          $ref: "#/components/schemas/UserMessageInput"
       required:
       - requestId
       - expectedRevision
@@ -1829,7 +1883,9 @@ components:
       description: AI cannot silently record personal answers, availability or completion. Explicit state
         operations are required. generate researches a draft; revise may refresh sources and create a
         new research snapshot; ask never mutates. Preserve user declarations only for unchanged stable
-        node/question meanings.
+        node/question meanings. intake prepares up to five contextual questions without retrieval.
+        generate requires confirmed intake on new submissions; its remaining ordinary turns exclude the
+        intake turn.
     ChatAccepted:
       type: object
       properties:
@@ -1884,6 +1940,7 @@ components:
           - revise
           - ask
           - simplify
+          - intake
         status:
           type: string
           enum:
@@ -1912,9 +1969,9 @@ components:
           anyOf:
           - type: integer
             minimum: 1
-          - type: 'null'
+          - type: "null"
         progress:
-          $ref: '#/components/schemas/Progress'
+          $ref: "#/components/schemas/Progress"
         outcome:
           anyOf:
           - type: string
@@ -1925,16 +1982,17 @@ components:
             - unsupported
             - insufficient_evidence
             - explanation_created
-          - type: 'null'
+            - intake_ready
+          - type: "null"
         assistantMessageId:
           anyOf:
           - type: string
             format: uuid
-          - type: 'null'
+          - type: "null"
         error:
           anyOf:
-          - $ref: '#/components/schemas/RunError'
-          - type: 'null'
+          - $ref: "#/components/schemas/RunError"
+          - type: "null"
         createdAt:
           type: string
           format: date-time
@@ -1945,12 +2003,12 @@ components:
           anyOf:
           - type: string
             format: date-time
-          - type: 'null'
+          - type: "null"
         explanationId:
           anyOf:
           - type: string
             format: uuid
-          - type: 'null'
+          - type: "null"
         resolution:
           anyOf:
           - type: object
@@ -1965,20 +2023,20 @@ components:
               reasonCode:
                 anyOf:
                 - type: string
-                - type: 'null'
+                - type: "null"
               procedureVersionId:
                 anyOf:
                 - type: string
                   minLength: 1
-                - type: 'null'
+                - type: "null"
               questions:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Question'
+                  $ref: "#/components/schemas/Question"
               requirementOptions:
                 type: array
                 items:
-                  $ref: '#/components/schemas/RequirementNode'
+                  $ref: "#/components/schemas/RequirementNode"
             required:
             - status
             - message
@@ -1987,7 +2045,7 @@ components:
             - questions
             - requirementOptions
             additionalProperties: false
-          - type: 'null'
+          - type: "null"
       required:
       - id
       - planId
@@ -2007,11 +2065,12 @@ components:
       - explanationId
       - resolution
       additionalProperties: false
-      description: 'Terminal completed outcomes and fields must agree: graph_updated => committedRevision
-        only, explanation_created => explanationId only, clarification/unsupported => matching resolution,
-        other outcomes => all three null. queued/running have null outcome/error/finishedAt; failed has
-        error and no committed result; cancelled has no committed result. Enforce lifecycle invariants
-        beyond shape validation.'
+      description: "Terminal completed outcomes and fields must agree: graph_updated => committedRevision
+        only, explanation_created => explanationId only, clarification/unsupported => matching
+        resolution, other outcomes => all three null. queued/running have null outcome/error/finishedAt;
+        failed has error and no committed result; cancelled has no committed result. Enforce lifecycle
+        invariants beyond shape validation. intake_ready persists intake questions, has null
+        committedRevision/explanationId/resolution, and leaves the plan draft."
     GraphResult:
       type: object
       properties:
@@ -2952,6 +3011,8 @@ components:
       - nodeIds
       - evidenceIds
       additionalProperties: false
+      description: " PARTIAL_RESEARCH identifies a partial roadmap; MISSING_EVIDENCE or INCOMPLETE_SOURCE
+        on affected nodes controls uncertain readiness."
     EvaluatedStep:
       type: object
       properties:
@@ -3923,6 +3984,272 @@ components:
       - actions
       - siteAvailability
       - siteCheckedAt
+      additionalProperties: false
+    IntakeAnswer:
+      oneOf:
+      - type: object
+        properties:
+          status:
+            const: answered
+          value:
+            anyOf:
+            - type: string
+              minLength: 1
+              maxLength: 1000
+            - type: number
+            - type: boolean
+        required:
+        - status
+        - value
+        additionalProperties: false
+      - type: object
+        properties:
+          status:
+            const: unknown
+        required:
+        - status
+        additionalProperties: false
+    IntakeQuestion:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: ^[a-zA-Z][a-zA-Z0-9_-]*$
+        topic:
+          enum:
+          - task
+          - location
+          - stage
+          - role
+          - context
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+        type:
+          enum:
+          - boolean
+          - choice
+          - text
+          - number
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+                minLength: 1
+                maxLength: 100
+              label:
+                type: string
+                minLength: 1
+                maxLength: 200
+            required:
+            - value
+            - label
+            additionalProperties: false
+          maxItems: 8
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - id
+      - topic
+      - text
+      - type
+      - options
+      - reason
+      additionalProperties: false
+    IntakeQuestions:
+      type: object
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntakeQuestion"
+          maxItems: 5
+      required:
+      - questions
+      additionalProperties: false
+    ResearchBrief:
+      type: object
+      properties:
+        version:
+          const: 1
+        originalQuery:
+          type: string
+          minLength: 0
+          maxLength: 8000
+        confirmedContext:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId:
+                type: string
+                minLength: 1
+                maxLength: 80
+              question:
+                type: string
+                minLength: 1
+                maxLength: 500
+              value:
+                anyOf:
+                - type: string
+                  minLength: 1
+                  maxLength: 1000
+                - type: number
+                - type: boolean
+            required:
+            - questionId
+            - question
+            - value
+            additionalProperties: false
+          maxItems: 5
+        unknowns:
+          type: array
+          items:
+            type: object
+            properties:
+              questionId:
+                type: string
+                minLength: 1
+                maxLength: 80
+              question:
+                type: string
+                minLength: 1
+                maxLength: 500
+            required:
+            - questionId
+            - question
+            additionalProperties: false
+          maxItems: 5
+        additionalContext:
+          type: string
+          minLength: 0
+          maxLength: 1000
+        searchQuery:
+          type: string
+          minLength: 1
+          maxLength: 500
+        renderedText:
+          type: string
+          minLength: 1
+          maxLength: 8000
+      required:
+      - version
+      - originalQuery
+      - confirmedContext
+      - unknowns
+      - additionalContext
+      - searchQuery
+      - renderedText
+      additionalProperties: false
+    PlanIntake:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          enum:
+          - preparing
+          - questions_ready
+          - ready
+          - confirmed
+          - failed
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntakeQuestion"
+          maxItems: 5
+        answers:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/IntakeAnswer"
+          maxProperties: 5
+        additionalContext:
+          type: string
+          minLength: 0
+          maxLength: 1000
+        brief:
+          anyOf:
+          - $ref: "#/components/schemas/ResearchBrief"
+          - type: "null"
+        confirmedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: "null"
+        intakeTurnsUsed:
+          type: integer
+          minimum: 0
+          maximum: 1
+      required:
+      - id
+      - status
+      - questions
+      - answers
+      - additionalContext
+      - brief
+      - confirmedAt
+      - intakeTurnsUsed
+      additionalProperties: false
+    IntakeOperation:
+      oneOf:
+      - type: object
+        properties:
+          type:
+            const: set_answer
+          questionId:
+            type: string
+            minLength: 1
+            maxLength: 80
+          answer:
+            $ref: "#/components/schemas/IntakeAnswer"
+        required:
+        - type
+        - questionId
+        - answer
+        additionalProperties: false
+      - type: object
+        properties:
+          type:
+            const: set_additional_context
+          value:
+            type: string
+            minLength: 0
+            maxLength: 1000
+        required:
+        - type
+        - value
+        additionalProperties: false
+      - type: object
+        properties:
+          type:
+            const: confirm
+        required:
+        - type
+        additionalProperties: false
+    IntakeInput:
+      type: object
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        expectedRevision:
+          type: integer
+          minimum: 1
+        operation:
+          $ref: "#/components/schemas/IntakeOperation"
+      required:
+      - requestId
+      - expectedRevision
+      - operation
       additionalProperties: false
   examples:
     DraftPlan:
