@@ -1,0 +1,49 @@
+/**
+ * Frontend types for the /api/admin module (`api/src/modules/admin/routes.ts`,
+ * contract in `docs/admin-api.md` / `openapi.yaml`). Hand-mirrored like the
+ * rest of `types.ts`, not generated.
+ */
+
+export type Pagination = { limit: number; nextCursor: string | null };
+
+export type AdminAuthority = "official" | "secondary" | "community" | "unclassified";
+
+export type AdminContent = {
+  id: string;
+  url: string;
+  title: string;
+  content: string;
+  tags: string[];
+  fetchedAt: string;
+  reviewedAt: string | null;
+  createdAt: string;
+  version: number;
+};
+export type AdminContentSummary = Omit<AdminContent, "content">;
+export type AdminContentList = { data: AdminContentSummary[]; pagination: Pagination };
+
+export type AdminSourceRegistryEntry = {
+  slug: string;
+  url: string;
+  authority: AdminAuthority;
+  description: string;
+  version: number;
+};
+export type AdminSourceRegistryList = { data: AdminSourceRegistryEntry[]; pagination: Pagination };
+
+export type NewAdminContent = {
+  url: string;
+  title: string;
+  content: string;
+  tags: string[];
+  fetchedAt: string;
+};
+export type AdminContentEdit = Partial<NewAdminContent> & { expectedVersion: number };
+
+export type NewAdminRegistry = {
+  slug: string;
+  url: string;
+  authority: AdminAuthority;
+  description: string;
+};
+export type AdminRegistryEdit = Partial<Omit<NewAdminRegistry, "slug">> & { expectedVersion: number };

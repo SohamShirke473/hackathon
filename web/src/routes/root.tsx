@@ -93,6 +93,10 @@ export function RootLayout() {
             <NavLink to="/resources" className={navLinkClass}>
               Resources
             </NavLink>
+
+            <NavLink to="/admin" className={navLinkClass}>
+              Admin
+            </NavLink>
           </nav>
 
           {/* Right actions */}

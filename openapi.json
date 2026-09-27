@@ -43,6 +43,10 @@
     },
     {
       "name": "Recovery"
+    },
+    {
+      "name": "Admin",
+      "description": "Hardcoded-allowlist CRUD over the existing content and civic_source_registry tables only. No access to plans, chat or personal state."
     }
   ],
   "security": [
@@ -1480,6 +1484,546 @@
           }
         }
       }
+    },
+    "/api/admin/content": {
+      "get": {
+        "operationId": "listAdminContent",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List content rows (excludes the content text)",
+        "description": "Cursor pagination, id ascending. Requires the hardcoded admin allowlist.",
+        "x-implementation-status": "implemented",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "reviewed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "Filter by whether reviewedAt is set."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Content summaries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminContentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAdminContent",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Create an unreviewed content row",
+        "description": "All five writable fields are required. url must be a public http(s) address.",
+        "x-implementation-status": "implemented",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCreateContentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Content created.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        }
+      }
+    },
+    "/api/admin/content/{contentId}": {
+      "parameters": [
+        {
+          "name": "contentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAdminContent",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Read the full content row",
+        "x-implementation-status": "implemented",
+        "responses": {
+          "200": {
+            "description": "Full content row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "editAdminContent",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Edit content fields; clears review",
+        "description": "At least one writable field is required alongside expectedVersion.",
+        "x-implementation-status": "implemented",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminEditContentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated content row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/AdminError409VersionConflict"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAdminContent",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Delete this content row only",
+        "x-implementation-status": "implemented",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVersionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/AdminError409VersionConflict"
+          }
+        }
+      }
+    },
+    "/api/admin/content/{contentId}/review": {
+      "parameters": [
+        {
+          "name": "contentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "reviewAdminContent",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Set or clear the review timestamp",
+        "description": "The server chooses reviewedAt; the client only sends true/false.",
+        "x-implementation-status": "implemented",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminReviewContentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated content row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/AdminError409VersionConflict"
+          }
+        }
+      }
+    },
+    "/api/admin/source-registry": {
+      "get": {
+        "operationId": "listAdminRegistry",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "List source registry entries",
+        "description": "Cursor pagination, slug ascending.",
+        "x-implementation-status": "implemented",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "authority",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AdminAuthority"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Source registry entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSourceRegistryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAdminRegistry",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Create a source registry entry",
+        "description": "slug is immutable and must be unique; url must be a public http(s) address.",
+        "x-implementation-status": "implemented",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCreateRegistryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registry entry created.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSourceRegistryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/AdminError409AlreadyExists"
+          }
+        }
+      }
+    },
+    "/api/admin/source-registry/{slug}": {
+      "parameters": [
+        {
+          "name": "slug",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAdminRegistry",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Read one source registry entry",
+        "x-implementation-status": "implemented",
+        "responses": {
+          "200": {
+            "description": "Source registry entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSourceRegistryEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "editAdminRegistry",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Edit url, authority or description",
+        "x-implementation-status": "implemented",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminEditRegistryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated registry entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSourceRegistryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/AdminError409VersionConflict"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAdminRegistry",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Remove a source registry entry",
+        "x-implementation-status": "implemented",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVersionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/AdminError409VersionConflict"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1766,6 +2310,63 @@
             "example": {
               "message": "Upstream request timed out.",
               "code": "UPSTREAM_TIMEOUT"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Signed in, but not authorized for this resource.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "message": "This account does not have admin access",
+              "code": "FORBIDDEN"
+            }
+          }
+        }
+      },
+      "AdminError409VersionConflict": {
+        "description": "The row changed since it was last read.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "message": "The row changed. Reload before retrying.",
+              "code": "VERSION_CONFLICT"
+            }
+          }
+        }
+      },
+      "AdminError409AlreadyExists": {
+        "description": "A row with this slug already exists.",
+        "headers": {
+          "x-request-id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "message": "Slug already exists",
+              "code": "ALREADY_EXISTS"
             }
           }
         }
@@ -6304,6 +6905,366 @@
             "minimum": 0
           }
         }
+      },
+      "AdminContent": {
+        "type": "object",
+        "description": "A row of the existing content table. GET-by-id and every mutation return this in full, including the extracted content text.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Echo back as expectedVersion on the next mutation. Never compute or increment it client-side."
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "title",
+          "content",
+          "tags",
+          "fetchedAt",
+          "reviewedAt",
+          "createdAt",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminContentSummary": {
+        "type": "object",
+        "description": "AdminContent without the large content field, used by the list endpoint only.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "title",
+          "tags",
+          "fetchedAt",
+          "reviewedAt",
+          "createdAt",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminContentList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminContentSummary"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "additionalProperties": false
+      },
+      "AdminAuthority": {
+        "type": "string",
+        "enum": [
+          "official",
+          "secondary",
+          "community",
+          "unclassified"
+        ]
+      },
+      "AdminSourceRegistryEntry": {
+        "type": "object",
+        "description": "A row of the existing civic_source_registry table.",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/AdminAuthority"
+          },
+          "description": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "slug",
+          "url",
+          "authority",
+          "description",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminSourceRegistryList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSourceRegistryEntry"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "additionalProperties": false
+      },
+      "AdminVersionInput": {
+        "type": "object",
+        "description": "Body for DELETE and the review toggle; compared atomically against the row's version.",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCreateContentInput": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "content",
+          "tags",
+          "fetchedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminEditContentInput": {
+        "type": "object",
+        "description": "At least one writable field besides expectedVersion is required. Editing any field clears review.",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
+      "AdminReviewContentInput": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reviewed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "reviewed"
+        ],
+        "additionalProperties": false
+      },
+      "AdminCreateRegistryInput": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/AdminAuthority"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "slug",
+          "url",
+          "authority",
+          "description"
+        ],
+        "additionalProperties": false
+      },
+      "AdminEditRegistryInput": {
+        "type": "object",
+        "description": "slug is immutable. At least one writable field besides expectedVersion is required.",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/AdminAuthority"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "additionalProperties": false
       }
     },
     "examples": {

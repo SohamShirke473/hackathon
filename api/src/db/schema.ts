@@ -63,6 +63,7 @@ export const content = pgTable(
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    version: integer("version").notNull().default(0),
   },
   (table) => [index("content_url_idx").on(table.url)],
 );
@@ -92,6 +93,7 @@ export const civicSourceRegistry = pgTable("civic_source_registry", {
   url: text("url").notNull(),
   authority: text("authority").notNull(),
   description: text("description").notNull(),
+  version: integer("version").notNull().default(0),
 });
 export const civicSourceCache = pgTable("civic_source_cache", {
   cacheKey: text("cache_key").primaryKey(),

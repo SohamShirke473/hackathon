@@ -8,6 +8,7 @@ import { ExplorePage } from "./routes/explore-page.tsx";
 import { ResourcesPage } from "./routes/resources-page.tsx";
 import { PlansPage } from "./routes/plans-page.tsx";
 import { PlanPage } from "./routes/plan-page.tsx";
+import { AdminPage } from "./routes/admin-page.tsx";
 
 export const router = createBrowserRouter([
   {
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
         children: [
           { path: "plans", element: <PlansPage /> },
           { path: "plans/:planId", element: <PlanPage /> },
+          { path: "admin", element: <AdminPage /> },
         ],
       },
       // Old link from before the rename.

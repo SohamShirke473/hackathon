@@ -17,6 +17,7 @@
     "db:studio": "drizzle-kit studio",
     "test": "node --import tsx --test test/*.test.ts",
     "db:civic:setup": "node --env-file=.env --import tsx scripts/civic-setup.ts",
+    "db:admin:setup": "node --env-file=.env --import tsx scripts/admin-setup.ts",
     "db:rag:setup": "node --env-file=.env --import tsx scripts/rag-setup.ts",
     "rag": "node --env-file=.env --import tsx scripts/rag-manage.ts",
     "test:live": "node --env-file=.env --import tsx scripts/live-smoke.ts",
