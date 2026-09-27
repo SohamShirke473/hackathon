@@ -35,6 +35,7 @@ export function civicFunctions(client: Inngest) {
             exaKey: env.EXA_API_KEY,
             firecrawlKey: env.FIRECRAWL_API_KEY,
             databaseUrl: env.DATABASE_URL,
+            maxPdfPages: env.RESEARCH_MAX_PDF_PAGES,
           }),
           checkpoint,
           data.planId,

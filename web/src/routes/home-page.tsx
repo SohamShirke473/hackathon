@@ -34,10 +34,10 @@ export function HomePage() {
           project.
         </p>
         <Link
-          to="/roadmap"
+          to="/plans"
           className="mt-8 inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
-          Open the roadmap
+          Start a plan
           <ArrowRight className="h-4 w-4" />
         </Link>
       </section>

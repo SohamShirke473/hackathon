@@ -95,8 +95,15 @@ async function post(
     throw new CivicError(502, "PROVIDER_ERROR", "Provider returned invalid JSON");
   }
 }
+/** Model-facing view of a source: full text stays in the DB/cache, the model gets a bounded window. */
+export function modelFacingSource(source: ExtractedSource, maxChars: number): ExtractedSource {
+  if (source.markdown.length <= maxChars) return source;
+  return { ...source, markdown: source.markdown.slice(0, maxChars) };
+}
 export class WebRetrieval implements Retrieval {
-  constructor(private config: { exaKey?: string; firecrawlKey?: string; databaseUrl?: string }) {}
+  constructor(
+    private config: { exaKey?: string; firecrawlKey?: string; databaseUrl?: string; maxPdfPages?: number },
+  ) {}
   async registry(): Promise<Site[]> {
     if (!this.config.databaseUrl)
       throw new CivicError(503, "DATABASE_NOT_CONFIGURED", "Source registry requires PostgreSQL");
@@ -138,8 +145,9 @@ export class WebRetrieval implements Retrieval {
     return parsed.results.slice(0, 5).map((r) => ({ url: r.url, title: r.title ?? r.url }));
   }
   async extract(raw: string, signal: AbortSignal): Promise<ExtractedSource> {
+    const maxPdfPages = this.config.maxPdfPages ?? 10;
     const url = await publicUrl(raw),
-      cacheKey = fingerprint({ url, parser: "firecrawl-v2-pdf10", maxChars: 40000 });
+      cacheKey = fingerprint({ url, parser: `firecrawl-v2-pdf${maxPdfPages}`, maxChars: 40000 });
     if (!this.config.firecrawlKey)
       throw new CivicError(503, "FIRECRAWL_NOT_CONFIGURED", "FIRECRAWL_API_KEY is not configured");
     const sql = this.config.databaseUrl ? neon(this.config.databaseUrl) : null;
@@ -156,7 +164,7 @@ export class WebRetrieval implements Retrieval {
         formats: ["markdown"],
         onlyMainContent: true,
         timeout: 45000,
-        parsers: [{ type: "pdf", maxPages: 10 }],
+        parsers: [{ type: "pdf", maxPages: maxPdfPages }],
         maxAge: 86400000,
       },
       signal,

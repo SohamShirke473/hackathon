@@ -13,7 +13,7 @@ const { CivicService } = await import("../src/modules/civic/service.ts");
 const { parse, id, emptyGraph } = await import("../src/modules/civic/domain.ts");
 const { validateGraph, evaluate, navigator } = await import("../src/modules/civic/graph.ts");
 const { researchWorkflow } = await import("../src/modules/civic/worker.ts");
-const { publicAddress, publicUrl } = await import("../src/modules/civic/providers.ts");
+const { publicAddress, publicUrl, modelFacingSource } = await import("../src/modules/civic/providers.ts");
 import type { Graph, Plan, ChatAccepted, Run, StateInput } from "../src/modules/civic/contracts.ts";
 import type { ModelDriver, Decision } from "../src/modules/civic/agent.ts";
 import type { ExtractedSource } from "../src/modules/civic/graph.ts";
@@ -524,4 +524,115 @@ test("fee subtotals require explicit identity to deduplicate and exclude variabl
   view = navigator(id(), 1, evaluate(g));
   assert.equal(view.costs.knownSubtotals[0].amountMinor, 1000);
   assert.equal(view.costs.complete, false);
+});
+
+test("model-facing sources are bounded while the saved source stays whole", () => {
+  const full = { ...source, markdown: "x".repeat(20000) };
+  const view = modelFacingSource(full, 12000);
+  assert.equal(view.markdown.length, 12000);
+  assert.equal(full.markdown.length, 20000);
+  assert.equal(view.id, full.id);
+  assert.equal(modelFacingSource(source, 12000), source);
+});
+
+test("malformed tool input becomes feedback instead of a crashed run", async () => {
+  const service = new CivicService(new MemoryStore());
+  const plan = await service.create("alice", id(), { query: question });
+  const accepted = await service.start("alice", plan.id, {
+    requestId: id(),
+    expectedRevision: 1,
+    intent: "generate",
+    message: { id: id(), role: "user", parts: [{ type: "text", text: question }] },
+  });
+  let calls = 0;
+  const sloppy: ModelDriver = {
+    async decide(): Promise<Decision> {
+      calls++;
+      const callId = id();
+      const input = { urls: [] as string[] };
+      return {
+        calls: [{ id: callId, name: "extractContent", input }],
+        messages: [
+          {
+            role: "assistant",
+            content: [{ type: "tool-call", toolCallId: callId, toolName: "extractContent", input }],
+          },
+        ],
+        text: "",
+      };
+    },
+  };
+  // Must not throw: the empty-urls call becomes tool feedback, turns exhaust, run ends without a graph.
+  await researchWorkflow(service, sloppy, retrieval, checkpoint, plan.id, accepted.runId);
+  const saved = await service.get("alice", plan.id);
+  assert.equal(saved.runs[accepted.runId].run.status, "completed");
+  assert.equal(saved.runs[accepted.runId].run.outcome, "insufficient_evidence");
+  assert.ok(calls > 1);
+});
+
+test("text-only replies become a nudge instead of a crashed run", async () => {
+  const service = new CivicService(new MemoryStore());
+  const plan = await service.create("alice", id(), { query: question });
+  const accepted = await service.start("alice", plan.id, {
+    requestId: id(),
+    expectedRevision: 1,
+    intent: "generate",
+    message: { id: id(), role: "user", parts: [{ type: "text", text: question }] },
+  });
+  let calls = 0;
+  const quiet: ModelDriver = {
+    async decide(): Promise<Decision> {
+      calls++;
+      return { calls: [], messages: [], text: "plain text, no tool call" };
+    },
+  };
+  // Must not throw: each empty reply costs a turn, then the budget ends the run cleanly.
+  await researchWorkflow(service, quiet, retrieval, checkpoint, plan.id, accepted.runId);
+  const saved = await service.get("alice", plan.id);
+  assert.equal(saved.runs[accepted.runId].run.status, "completed");
+  assert.equal(saved.runs[accepted.runId].run.outcome, "insufficient_evidence");
+  assert.ok(calls > 1);
+});
+
+test("duplicate tool-call IDs are remapped before history is built", async () => {
+  const { dedupeToolCallIds } = await import("../src/modules/civic/agent.ts");
+  const messages: ModelMessage[] = [
+    {
+      role: "assistant",
+      content: [
+        { type: "tool-call", toolCallId: "dup", toolName: "extractContent", input: { urls: [] } },
+        { type: "tool-call", toolCallId: "dup", toolName: "extractContent", input: { urls: [] } },
+        { type: "tool-call", toolCallId: "solo", toolName: "searchSites", input: {} },
+      ],
+    },
+  ];
+  const calls = [
+    { id: "dup", name: "extractContent", input: {} },
+    { id: "dup", name: "extractContent", input: {} },
+    { id: "solo", name: "searchSites", input: {} },
+  ];
+  let n = 0;
+  const remapped = dedupeToolCallIds(calls, messages, new Set<string>(), () => `fresh-${++n}`);
+  assert.equal(remapped, 1);
+  assert.equal(new Set(calls.map((c) => c.id)).size, 3);
+  const parts = (messages[0] as { content: Array<{ toolCallId?: string }> }).content;
+  assert.deepEqual(
+    parts.map((p) => p.toolCallId).sort(),
+    [...calls.map((c) => c.id)].sort(),
+  );
+});
+
+test("synthesized tool messages are dropped so results match uses one-to-one", async () => {
+  const { dropInternalToolMessages } = await import("../src/modules/civic/agent.ts");
+  const messages: ModelMessage[] = [
+    { role: "assistant", content: [{ type: "text", text: "thinking" }] },
+    {
+      role: "tool",
+      content: [{ type: "tool-result", toolCallId: "x", toolName: "extractContent", output: { type: "text", value: "sdk error" } }],
+    },
+  ];
+  const kept = dropInternalToolMessages(messages);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].role, "assistant");
+  assert.equal(messages.length, 2);
 });

@@ -35,6 +35,7 @@ const receipt = (run: Run): ChatAccepted => ({
 export class CivicService {
   constructor(
     public store: Store,
+    /** Horizon stamped on run deadlines for observability only; the worker never enforces it. */
     public timeoutMs = 120000,
   ) {}
   async get(owner: string, planId: string) {

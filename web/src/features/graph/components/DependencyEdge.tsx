@@ -1,15 +1,11 @@
 import { memo } from 'react';
 import { BaseEdge, getSmoothStepPath, type Edge, type EdgeProps } from '@xyflow/react';
-import type { DependencyType } from '../types.ts';
-import { getEdgeColor } from '../step-state.ts';
 
-export interface DependencyEdgeCustomData extends Record<string, unknown> {
-  dependencyType: DependencyType;
-  isBlocked: boolean;
-}
+import { edgeColor, type DependencyEdgeData } from '../edge-style.ts';
 
-export type DependencyFlowEdge = Edge<DependencyEdgeCustomData, 'dependencyEdge'>;
+export type DependencyFlowEdge = Edge<DependencyEdgeData, 'dependencyEdge'>;
 
+/** Solid for normal dependencies, dashed for conditional ones (design doc §8). */
 export const DependencyEdge = memo(function DependencyEdge({
   id,
   sourceX,
@@ -18,19 +14,10 @@ export const DependencyEdge = memo(function DependencyEdge({
   targetY,
   sourcePosition,
   targetPosition,
-  style,
   markerEnd,
   data,
 }: EdgeProps<DependencyFlowEdge>) {
-  const [path] = getSmoothStepPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-    borderRadius: 12,
-  });
+  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 14 });
 
   return (
     <BaseEdge
@@ -38,11 +25,11 @@ export const DependencyEdge = memo(function DependencyEdge({
       path={path}
       markerEnd={markerEnd}
       style={{
-        ...style,
-        stroke: getEdgeColor(data),
-        strokeWidth: 2,
-        strokeDasharray: data?.isBlocked ? '6 4' : undefined,
-        opacity: data?.isBlocked ? 0.8 : 1,
+        stroke: edgeColor(data),
+        strokeWidth: data?.highlighted ? 2.5 : 1.75,
+        strokeDasharray: data?.conditional ? '6 5' : undefined,
+        opacity: data?.dimmed ? 0.2 : 1,
+        transition: 'opacity 150ms',
       }}
     />
   );

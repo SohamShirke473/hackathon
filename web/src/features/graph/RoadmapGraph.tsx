@@ -1,13 +1,12 @@
 /**
- * Interactive React Flow roadmap graph.
+ * Dependency graph of a plan's steps (React Flow + dagre, top to bottom).
  *
- * - Dagre auto-layout, top to bottom
- * - Click a step to select it (details are shown by the enclosing page)
- * - Tick a step's checkbox to toggle self-reported completion
- * - Legend for step states and dependency lines
+ * Selecting a step highlights everything it depends on and everything that
+ * depends on it, and dims the rest. The checklist view shows the same data
+ * for people who prefer a list.
  */
 
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -15,126 +14,131 @@ import {
   MarkerType,
   ReactFlow,
   type EdgeTypes,
-  type NodeMouseHandler,
+  type Node,
   type NodeTypes,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 import { useTheme } from '@/components/theme-provider.tsx';
-import type { RoadmapGraphProps } from './types.ts';
+import type { Graph } from '@/lib/api/types.ts';
+import { relatedSteps, stepStatus, type PlanView } from '@/features/plans/plan-view.ts';
 import { StepNode, type StepFlowNode } from './components/StepNode.tsx';
 import { DependencyEdge, type DependencyFlowEdge } from './components/DependencyEdge.tsx';
+import { edgeColor } from './edge-style.ts';
 import { computeGraphLayout } from './layout/useAutoLayout.ts';
-import { EDGE_COLORS, LEGEND_ITEMS, getEdgeColor } from './step-state.ts';
 
 const nodeTypes: NodeTypes = { stepNode: StepNode };
 const edgeTypes: EdgeTypes = { dependencyEdge: DependencyEdge };
 
-const LAYOUT = { direction: 'TB', nodeWidth: 260, nodeHeight: 132, rankSep: 70, nodeSep: 36 } as const;
+const LAYOUT = { direction: 'TB', nodeWidth: 240, nodeHeight: 84, rankSep: 64, nodeSep: 40 } as const;
 
-export function RoadmapGraph({
-  roadmap,
-  selectedStepId,
-  onSelectStep,
-  onToggleStepComplete,
-  className = 'h-full w-full min-h-[480px]',
-  readOnly = false,
-}: RoadmapGraphProps) {
+interface RoadmapGraphProps {
+  graph: Graph;
+  view: PlanView;
+  selectedStepId: string | null;
+  onSelectStep: (stepId: string) => void;
+}
+
+export function RoadmapGraph({ graph, view, selectedStepId, onSelectStep }: RoadmapGraphProps) {
   const { resolvedTheme } = useTheme();
 
-  const rawNodes: StepFlowNode[] = useMemo(
-    () =>
-      roadmap.steps.map((step) => ({
-        id: step.id,
-        type: 'stepNode',
-        position: { x: 0, y: 0 }, // Assigned by the layout engine
-        data: {
-          step,
-          isSelected: step.id === selectedStepId,
-          onToggleComplete: readOnly ? undefined : onToggleStepComplete,
-        },
-      })),
-    [roadmap.steps, selectedStepId, onToggleStepComplete, readOnly]
+  // Layout depends only on the graph's shape, so selecting a step never moves nodes.
+  const positions = useMemo(() => {
+    const shapeNodes: Node[] = view.steps.map((s) => ({ id: s.id, position: { x: 0, y: 0 }, data: {} }));
+    const shapeEdges = view.steps.flatMap((s) =>
+      (view.prerequisites.get(s.id) ?? []).map((pre) => ({ id: `${pre}->${s.id}`, source: pre, target: s.id }))
+    );
+    const { nodes } = computeGraphLayout(shapeNodes, shapeEdges, LAYOUT);
+    return new Map(nodes.map((n) => [n.id, n]));
+  }, [view]);
+
+  const related = useMemo(
+    () => (selectedStepId ? relatedSteps(view, selectedStepId) : null),
+    [view, selectedStepId]
   );
 
-  const rawEdges: DependencyFlowEdge[] = useMemo(
+  const nodes: StepFlowNode[] = useMemo(
     () =>
-      roadmap.dependencies.map((dep) => {
-        const data = { dependencyType: dep.dependencyType, isBlocked: dep.isBlocked };
+      view.steps.map((step) => {
+        const laid = positions.get(step.id);
         return {
-          id: dep.id,
-          source: dep.sourceStepId,
-          target: dep.targetStepId,
-          type: 'dependencyEdge',
-          markerEnd: { type: MarkerType.ArrowClosed, color: getEdgeColor(data), width: 14, height: 14 },
-          data,
+          id: step.id,
+          type: 'stepNode',
+          position: laid?.position ?? { x: 0, y: 0 },
+          sourcePosition: laid?.sourcePosition,
+          targetPosition: laid?.targetPosition,
+          data: {
+            stepId: step.id,
+            number: view.stepNumber.get(step.id) ?? 0,
+            title: step.title,
+            status: stepStatus(view.evaluated.get(step.id)),
+            conditional: view.conditionalStepIds.has(step.id),
+            selected: step.id === selectedStepId,
+            dimmed: related !== null && !related.has(step.id),
+            onSelect: onSelectStep,
+          },
         };
       }),
-    [roadmap.dependencies]
+    [view, positions, selectedStepId, related, onSelectStep]
   );
 
-  const { nodes, edges } = useMemo(
-    () => computeGraphLayout(rawNodes, rawEdges, LAYOUT),
-    [rawNodes, rawEdges]
-  );
+  const edges: DependencyFlowEdge[] = useMemo(() => {
+    const conditions = new Set(graph.requirementGroups.filter((g) => g.conditionId).map((g) => g.id));
+    const seen = new Set<string>();
+    const result: DependencyFlowEdge[] = [];
 
-  const handleNodeClick: NodeMouseHandler = useCallback(
-    (_event, node) => onSelectStep(node.id),
-    [onSelectStep]
-  );
+    for (const edge of graph.edges) {
+      const source = edge.sourceNodeId;
+      const target = edge.targetStepId;
+      if (view.nodeById.get(source)?.kind !== 'step') continue;
+      const key = `${source}->${target}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const sourceStatus = stepStatus(view.evaluated.get(source)).key;
+      const onPath = related !== null && related.has(source) && related.has(target);
+      const data = {
+        met: sourceStatus === 'done' || sourceStatus === 'notNeeded',
+        conditional: conditions.has(edge.requirementGroupId) || view.conditionalStepIds.has(target),
+        highlighted: onPath,
+        dimmed: related !== null && !onPath,
+      };
+      result.push({
+        id: key,
+        source,
+        target,
+        type: 'dependencyEdge',
+        data,
+        markerEnd: { type: MarkerType.ArrowClosed, color: edgeColor(data), width: 16, height: 16 },
+      });
+    }
+    return result;
+  }, [graph, view, related]);
 
   return (
-    <div className={`relative overflow-hidden rounded-xl border bg-muted/30 ${className}`}>
+    <div className="relative h-full w-full overflow-hidden rounded-xl border bg-canvas">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        onNodeClick={handleNodeClick}
         colorMode={resolvedTheme}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
         fitView
-        fitViewOptions={{ padding: 0.15 }}
+        fitViewOptions={{ padding: 0.2 }}
         minZoom={0.3}
-        maxZoom={1.5}
+        maxZoom={1.6}
         proOptions={{ hideAttribution: true }}
         style={{ background: 'transparent' }}
+        aria-label="Plan steps and how they depend on each other"
       >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1} className="!text-muted-foreground/30" color="currentColor" />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--border)" />
         <Controls showInteractive={false} position="bottom-right" />
       </ReactFlow>
-
-      {/* Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex max-w-[calc(100%-5rem)] flex-col gap-1.5 rounded-lg border bg-background/90 px-3 py-2 text-[11px] shadow-sm backdrop-blur">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {LEGEND_ITEMS.map((item) => (
-            <span key={item.key} className="inline-flex items-center gap-1.5 text-muted-foreground">
-              <span className={`h-2 w-2 rounded-full ${item.dot}`} />
-              {item.label}
-            </span>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-          <LegendLine color={EDGE_COLORS.met} label="Prerequisite met" />
-          <LegendLine color={EDGE_COLORS.blocked} dashed label="Waiting on" />
-          <LegendLine color={EDGE_COLORS.alternative} label="Either document works" />
-        </div>
-      </div>
     </div>
   );
 }
-
-function LegendLine({ color, label, dashed = false }: { color: string; label: string; dashed?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <svg width="18" height="6" aria-hidden="true">
-        <line x1="0" y1="3" x2="18" y2="3" stroke={color} strokeWidth="2" strokeDasharray={dashed ? '4 3' : undefined} />
-      </svg>
-      {label}
-    </span>
-  );
-}
-
-export default RoadmapGraph;
