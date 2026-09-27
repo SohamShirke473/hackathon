@@ -442,17 +442,24 @@ export class CivicService {
     });
   }
   async saveSource(planId: string, runId: string, source: ExtractedSource) {
+    return this.saveSources(planId, runId, [source]);
+  }
+  /** Save one retrieval batch with one CAS instead of serial DB round trips per page. */
+  async saveSources(planId: string, runId: string, sources: ExtractedSource[]) {
+    if (!sources.length) return;
     const current = await this.workerRecord(planId, runId);
     return this.change(current.owner, planId, (r) => {
       const x = r.runs[runId];
       if (terminal(x.run)) throw new CivicError(409, "RUN_INACTIVE", "Run is inactive");
-      const existing = x.sources.find(s => s.id === source.id);
-      if (!existing) x.sources.push(source);
-      else if (existing.versionId === source.versionId) {
+      for (const source of sources) {
+        const existing = x.sources.find(s => s.id === source.id);
+        if (!existing) x.sources.push(source);
+        else if (existing.versionId === source.versionId) {
         // A later RAG lookup may find different passages in the same saved version.
         existing.excerpts = [...new Map([...source.excerpts, ...existing.excerpts]
           .filter(excerpt => existing.markdown.includes(excerpt.text))
           .map(excerpt => [excerpt.id, excerpt])).values()].slice(0, 24);
+        }
       }
       x.run.progress.sourcesExtracted = x.sources.filter((s) => s.extractionStatus !== "failed").length;
       x.run.progress.sourcesFailed = x.sources.filter((s) => s.extractionStatus === "failed").length;

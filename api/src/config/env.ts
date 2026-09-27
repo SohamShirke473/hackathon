@@ -26,6 +26,13 @@ const envSchema = z
     SOURCE_CACHE_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     EXA_API_KEY: z.string().optional(),
     FIRECRAWL_API_KEY: z.string().optional(),
+    MULTI_AGENT_ENABLED: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
+    RESEARCH_MAX_AGENTS: z.coerce.number().int().min(1).max(3).default(3),
+    RESEARCH_DEADLINE_MS: z.coerce.number().int().min(1000).max(300000).default(90000),
+    RESEARCH_FINALISE_MS: z.coerce.number().int().min(1000).max(180000).default(60000),
+    RESEARCH_CALL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(25000),
+    RESEARCH_MAX_MODEL_CALLS: z.coerce.number().int().min(4).max(30).default(18),
+    FIRECRAWL_MAX_CREDITS_PER_RUN: z.coerce.number().int().min(0).max(20).default(3),
     // Token/budget guards for the research loop. Lower = fewer tokens per run.
     RESEARCH_MAX_SEARCHES: z.coerce.number().int().min(1).max(12).default(6),
     // Shared ordinary-turn allowance: intake consumes one before research begins.

@@ -11,10 +11,15 @@ import { logger } from "../../config/logger.ts";
 export { sites };
 export type Site = (typeof sites)[number];
 export type SearchHit = { url: string; title: string };
+export type ExtractionGuard = {
+  beforeRequest(): Promise<void>;
+  onUsage(credits: number | null): Promise<void>;
+};
 export interface Retrieval {
   registry(): Promise<Site[]>;
   search(query: string, domains: string[], signal: AbortSignal): Promise<SearchHit[]>;
-  extract(url: string, signal: AbortSignal): Promise<ExtractedSource>;
+  extract(url: string, signal: AbortSignal, guard?: ExtractionGuard): Promise<ExtractedSource>;
+  preview?(urls: string[], signal: AbortSignal): Promise<ExtractedSource[]>;
   searchKnowledge?(query: string, signal: AbortSignal): Promise<KnowledgeResult>;
 }
 export function publicAddress(address: string): boolean {
@@ -160,10 +165,47 @@ export class WebRetrieval implements Retrieval {
       );
     return parsed.results.slice(0, 5).map((r) => ({ url: r.url, title: r.title ?? r.url }));
   }
-  async extract(raw: string, signal: AbortSignal): Promise<ExtractedSource> {
+  /** Exa page text, never search snippets or generated summaries, for reference assessment. */
+  async preview(rawUrls: string[], signal: AbortSignal): Promise<ExtractedSource[]> {
+    if (!this.config.exaKey) throw new CivicError(503, "EXA_NOT_CONFIGURED", "Exa is not configured");
+    const urls = await Promise.all([...new Set(rawUrls)].slice(0, 3).map(publicUrl));
+    if (!urls.length) return [];
+    const parsed = z.object({ results: z.array(z.object({
+      id: z.string().optional(), url: z.string().url(), title: z.string().nullish(),
+      text: z.string().nullish(), publishedDate: z.string().nullish(),
+    })) }).parse(await post("https://api.exa.ai/contents", this.config.exaKey, {
+      urls, text: { maxCharacters: 6000 }, subpages: 0,
+      maxAgeHours: this.config.cacheTtlHours ?? 24,
+    }, signal, true));
+    const registry = await this.registry();
+    const sources: ExtractedSource[] = [];
+    for (const item of parsed.results) {
+      if (!item.text || item.text.trim().length < 100) continue;
+      const requested = urls.find(url => url === item.url || url === item.id);
+      if (!requested) continue;
+      const finalUrl = await publicUrl(item.url);
+      const markdown = item.text.slice(0, 6000);
+      const versionId = fingerprint({ provider: "exa", url: finalUrl, markdown });
+      const site = registry.find(s => new URL(s.url).hostname === new URL(finalUrl).hostname);
+      sources.push({
+        id: `src_${versionId.slice(0, 20)}`, versionId, markdown,
+        url: requested, finalUrl, title: item.title ?? new URL(finalUrl).hostname,
+        siteId: site?.slug ?? null, origin: site ? "curated" : "discovered",
+        authority: site ? site.authority as ExtractedSource["authority"]
+          : /\.(gov|nic)\.in$/.test(new URL(finalUrl).hostname) ? "official" : "unclassified",
+        provider: "exa", extractionStatus: "partial", partial: true,
+        retrievedAt: now(), publishedAt: item.publishedDate && Number.isFinite(Date.parse(item.publishedDate))
+          ? new Date(item.publishedDate).toISOString() : null, crawlTime: null,
+        pagesParsed: null, totalPages: null, ocrUsed: null, excerpts: [],
+        warnings: ["Bounded Exa page text; omitted content may contain conditions or exceptions."], error: null,
+      });
+    }
+    return sources;
+  }
+  async extract(raw: string, signal: AbortSignal, guard?: ExtractionGuard): Promise<ExtractedSource> {
     const maxPdfPages = this.config.maxPdfPages ?? 10;
     const url = await publicUrl(raw),
-      cacheKey = fingerprint({ url, parser: `firecrawl-v2-pdf${maxPdfPages}`, maxChars: 40000 });
+      cacheKey = fingerprint({ url, parser: guard ? "firecrawl-v2-basic-no-pdf" : `firecrawl-v2-pdf${maxPdfPages}`, maxChars: 40000 });
     const sql = this.config.databaseUrl ? neon(this.config.databaseUrl) : null;
     if (sql) {
       const cached =
@@ -178,6 +220,9 @@ export class WebRetrieval implements Retrieval {
     }
     if (!this.config.firecrawlKey)
       throw new CivicError(503, "FIRECRAWL_NOT_CONFIGURED", "FIRECRAWL_API_KEY is not configured");
+    // Check cached content before reserving a credit. No automatic premium/PDF escalation.
+    signal.throwIfAborted();
+    await guard?.beforeRequest();
     const body = await post(
       "https://api.firecrawl.dev/v2/scrape",
       this.config.firecrawlKey,
@@ -185,12 +230,19 @@ export class WebRetrieval implements Retrieval {
         url,
         formats: ["markdown"],
         onlyMainContent: true,
-        timeout: 45000,
-        parsers: [{ type: "pdf", maxPages: maxPdfPages }],
+        timeout: guard ? 20000 : 45000,
+        parsers: guard ? [] : [{ type: "pdf", maxPages: maxPdfPages }],
+        ...(guard ? { proxy: "basic", skipTlsVerification: false } : {}),
         maxAge: (this.config.cacheTtlHours ?? 24) * 3_600_000,
       },
       signal,
     );
+    if (guard) {
+      const usage = z.object({ data: z.object({ metadata: z.object({
+        creditsUsed: z.number().int().nonnegative().optional(),
+      }).passthrough().optional() }).passthrough().optional() }).safeParse(body);
+      await guard.onUsage(usage.success ? usage.data.data?.metadata?.creditsUsed ?? null : null);
+    }
     const parsed = z
       .object({
         success: z.literal(true),

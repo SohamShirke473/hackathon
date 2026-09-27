@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/tabs.tsx"
 import { cn } from "@/lib/utils.ts"
 import type { Graph, StateOperation } from "@/lib/api/types.ts"
+import { ChatMarkdown } from "./ChatMarkdown.tsx"
+import { SourceExcerpt } from "./SourceExcerpt.tsx"
 import {
   GROUP_CLASSIFICATION_LABEL,
   SOURCE_TYPE_LABEL,
@@ -85,7 +87,7 @@ export function StepDetails({
   const canComplete = canCompleteStep(step, evaluated, sourceReview)
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 max-w-full flex-col gap-5 [overflow-wrap:anywhere]">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -215,14 +217,14 @@ export function StepDetails({
           ))}
         </Callout>
       )}
-      {status.key === "ready" && (
+      {!sourceReview && status.key === "ready" && (
         <Callout tone="primary" title="Ready to do">
           {evaluated?.statusReason.text ?? "You can start this step now."}
         </Callout>
       )}
 
       {/* Primary action */}
-      {status.key === "done" ? (
+      {!sourceReview && status.key === "done" ? (
         <Button
           variant="outline"
           className="h-11 w-full"
@@ -275,7 +277,7 @@ export function StepDetails({
         </TabsList>
 
         <TabsContent value="overview" className="mt-4 space-y-4 text-sm">
-          <p className="leading-relaxed">{step.description}</p>
+          <ChatMarkdown text={step.description} />
           <dl className="space-y-3">
             <Fact label="Where">
               {step.office?.name ?? step.department?.name ?? (
@@ -386,12 +388,12 @@ export function StepDetails({
                         }
                         className="mt-0.5"
                       />
-                      <span>
+                      <div className="min-w-0">
                         <span className="block font-medium">{item.title}</span>
-                        <span className="text-muted-foreground">
-                          {item.description}
-                        </span>
-                      </span>
+                        <div className="text-muted-foreground">
+                          <ChatMarkdown text={item.description} />
+                        </div>
+                      </div>
                     </Label>
                   )
                 })}
@@ -415,7 +417,7 @@ export function StepDetails({
             evidence.map((ev) => {
               const type = SOURCE_TYPE_LABEL[ev.sourceType]
               return (
-                <article key={ev.id} className="rounded-lg border bg-card p-3">
+                <article key={ev.id} className="min-w-0 rounded-lg border bg-card p-3">
                   <div className="flex flex-wrap gap-1.5">
                     <Badge
                       className={cn(
@@ -439,9 +441,7 @@ export function StepDetails({
                       {ev.section}
                     </p>
                   )}
-                  <blockquote className="mt-2 border-l-2 border-primary/40 pl-3 leading-relaxed text-muted-foreground">
-                    {ev.excerpt}
-                  </blockquote>
+                  <SourceExcerpt text={ev.excerpt} />
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>
                       Retrieved{" "}

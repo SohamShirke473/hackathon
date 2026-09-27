@@ -12,6 +12,7 @@ import { fallbackIntakeQuestions, validateIntakeQuestions } from "./research-bri
 import { findingsGraph, findingsSchema, modelSourcePassages, sourceReviewGraph } from "./findings.ts";
 import type { KnowledgeResult } from "./rag.ts";
 import { answerPlan } from "./chat.ts";
+import { multiAgentWorkflow } from "./multi-agent.ts";
 
 export type Checkpoint = <T>(name: string, task: () => Promise<T>) => Promise<T>;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as JSONValue;
@@ -77,6 +78,8 @@ export async function researchWorkflow(
   });
   const job = initial.job,
     plan = initial.plan;
+  if (env.MULTI_AGENT_ENABLED && retrieval.preview && ["generate", "revise", "ask"].includes(job.run.intent))
+    return multiAgentWorkflow(service, model, retrieval, checkpoint, planId, runId);
   if (job.run.intent === "ask" && model.streamAnswer)
     return answerPlan(service, model, checkpoint, planId, runId);
   if (job.run.intent === "intake") {

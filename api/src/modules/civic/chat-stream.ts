@@ -45,9 +45,11 @@ export async function pipePlanChat(
             previous = snapshot;
           }
         }
-        if (record.run.stage !== previousStage || ticks++ % 10 === 0) {
-          writer.write({ type: "data-run", data: { runId, stage: record.run.stage }, transient: true });
-          previousStage = record.run.stage;
+        const progressSnapshot = JSON.stringify([record.run.stage, record.run.progress.research]);
+        if (progressSnapshot !== previousStage || ticks++ % 10 === 0) {
+          writer.write({ type: "data-run", data: { runId, stage: record.run.stage,
+            ...(record.run.progress.research ? { research: record.run.progress.research } : {}) }, transient: true });
+          previousStage = progressSnapshot;
         }
         if (terminal(record.run)) {
           if (record.run.status !== "completed") {

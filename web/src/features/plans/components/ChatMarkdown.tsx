@@ -21,15 +21,17 @@ export function ChatMarkdown({ text }: { text: string }) {
           ),
           img: ({ alt }) => <span>{alt}</span>,
           table: ({ children }) => (
-            <table className="w-full table-fixed border-collapse text-left text-xs">
-              {children}
-            </table>
+            <div className="max-w-full overflow-x-auto" role="region" aria-label="Source table" tabIndex={0}>
+              <table className="w-full min-w-80 border-collapse text-left text-xs">
+                {children}
+              </table>
+            </div>
           ),
           th: ({ children }) => (
-            <th className="border p-2 font-semibold">{children}</th>
+            <th className="min-w-28 border p-2 font-semibold">{children}</th>
           ),
           td: ({ children }) => (
-            <td className="border p-2 align-top">{children}</td>
+            <td className="min-w-28 border p-2 align-top">{children}</td>
           ),
         }}
       >
