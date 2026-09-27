@@ -5,7 +5,7 @@ import { logger } from "../../config/logger.ts";
 import type { Graph, Question, Run } from "./contracts.ts";
 import { CivicError, fingerprint, id, now, parse } from "./domain.ts";
 import { validateGraph, type ExtractedSource } from "./graph.ts";
-import { modelFacingSource, type Retrieval } from "./providers.ts";
+import { modelFacingSource, type Retrieval, type SearchHit } from "./providers.ts";
 import type { Decision, ModelDriver } from "./agent.ts";
 import { CivicService } from "./service.ts";
 
@@ -39,6 +39,25 @@ const shortError = (error: unknown) =>
   error instanceof CivicError
     ? { code: error.code, message: error.message }
     : { code: "TOOL_FAILED", message: "Tool failed; do not invent missing source content." };
+/**
+ * A rejected submitRoadmap resends the whole proposed graph on every later
+ * turn, growing history (and provider token usage) with each retry. Only the
+ * most recent attempt is useful context for fixing it, so earlier ones are
+ * collapsed to a stub once a newer attempt exists.
+ */
+function compactRejectedRoadmaps(messages: ModelMessage[]): void {
+  const calls: Array<{ content: unknown[]; index: number }> = [];
+  for (const m of messages)
+    if (m.role === "assistant" && Array.isArray(m.content))
+      m.content.forEach((part, index) => {
+        if (part.type === "tool-call" && part.toolName === "submitRoadmap")
+          calls.push({ content: m.content as unknown[], index });
+      });
+  for (const { content, index } of calls.slice(0, -1))
+    (content[index] as { input: unknown }).input = {
+      omitted: "Earlier rejected attempt omitted to save context; see the error that followed it.",
+    };
+}
 export async function researchWorkflow(
   service: CivicService,
   model: ModelDriver,
@@ -62,20 +81,20 @@ export async function researchWorkflow(
   const check = () => service.workerRecord(planId, runId);
   const stage = async (name: string, value: Run["stage"]) =>
     checkpoint(name, () => service.progress(planId, runId, value));
-  const messages: ModelMessage[] = [
-    {
-      role: "user",
-      content: JSON.stringify({
-        intent: job.run.intent,
-        goal: plan.originalQuery,
-        request: job.input?.message.parts,
-        state: plan.graphJson.state,
-        jurisdictionId: plan.jurisdictionId,
-        savedRoadmap: job.run.intent === "ask" ? plan.graphJson : null,
-        sourceRegistry: sites,
-      }),
-    },
-  ];
+  const initialMessage = (initialSearches: unknown, initialExtractions: unknown) => ({
+    role: "user" as const,
+    content: JSON.stringify({
+      intent: job.run.intent,
+      goal: plan.originalQuery,
+      request: job.input?.message.parts,
+      state: plan.graphJson.state,
+      jurisdictionId: plan.jurisdictionId,
+      savedRoadmap: job.run.intent === "ask" ? plan.graphJson : null,
+      sourceRegistry: sites,
+      initialSearches,
+      initialExtractions,
+    }),
+  });
   if (job.run.intent === "simplify") {
     const evidence = plan.graphJson.evidence.find((e) => e.id === job.evidenceId)!;
     await stage("simplifying", "simplifying");
@@ -161,13 +180,135 @@ export async function researchWorkflow(
     failedExtractions = 0;
   const allowed = new Set(sites.map((s) => new URL(s.url).href));
   const seen = new Set<string>();
-  for (let turn = 0; turn < env.RESEARCH_MAX_TURNS; turn++) {
+  // Shared by the tool-driven extractContent branch below and the speculative prefetch:
+  // a per-URL extraction that never throws for an ordinary failure (blocked, empty, etc.),
+  // recording a "failed" stub source instead so the run can continue.
+  const extractOrFailed = (url: string, checkpointKey: string): Promise<ExtractedSource> =>
+    checkpoint(checkpointKey, async () => {
+      await check();
+      try {
+        return await retrieval.extract(url, signal());
+      } catch (error) {
+        const problem = shortError(error);
+        if (problem.code.endsWith("NOT_CONFIGURED")) throw error;
+        const failed: ExtractedSource = {
+          id: `failed_${fingerprint(url).slice(0, 20)}`,
+          url,
+          finalUrl: null,
+          title: url,
+          siteId: null,
+          origin: "discovered",
+          authority: "unclassified",
+          provider: "firecrawl",
+          extractionStatus: "failed",
+          retrievedAt: null,
+          publishedAt: null,
+          crawlTime: null,
+          partial: false,
+          pagesParsed: null,
+          totalPages: null,
+          ocrUsed: null,
+          excerpts: [],
+          warnings: [],
+          error: problem,
+          markdown: "",
+          versionId: "failed",
+        };
+        return failed;
+      }
+    });
+  // Search up front, in parallel, instead of spending the first model turn deciding to search.
+  // Failures here are not fatal: the model can still search itself.
+  let initialSearches: Array<{ scope: "curated" | "discover"; query: string; results: SearchHit[] }> | null =
+    null;
+  const goal = plan.originalQuery?.trim() ?? "";
+  if (job.run.intent !== "ask" && goal.length >= 3) {
+    const query = goal.slice(0, 500);
+    const scopes = (["curated", "discover"] as const).filter((scope) => scope === "discover" || sites.length);
+    searchCount = scopes.length;
+    await stage("initial-searching", "searching");
+    initialSearches = await Promise.all(
+      scopes.map(async (scope) => {
+        const hits = await checkpoint(`initial-search-${scope}`, async () => {
+          await check();
+          try {
+            return await retrieval.search(
+              query,
+              scope === "curated" ? sites.map((s) => new URL(s.url).hostname) : [],
+              signal(),
+            );
+          } catch (error) {
+            if (shortError(error).code.endsWith("NOT_CONFIGURED")) throw error;
+            return [];
+          }
+        });
+        hits.forEach((h) => allowed.add(new URL(h.url).href));
+        return { scope, query, results: hits };
+      }),
+    );
+    await checkpoint("initial-search-progress", () =>
+      service.progress(planId, runId, "searching", { sourcesDiscovered: allowed.size - sites.length }),
+    );
+  }
+  // Speculatively extract the top hit of each scope, in parallel with dispatching the
+  // very first model turn: when the model wants exactly these URLs, the search-decide ->
+  // extract-decide -> extract round trip collapses into one turn instead of two or three.
+  let initialExtractions: ExtractedSource[] = [];
+  if (initialSearches) {
+    const candidates: string[] = [];
+    for (const scope of initialSearches) {
+      const top = scope.results[0];
+      if (!top) continue;
+      const href = new URL(top.url).href;
+      if (!candidates.includes(href)) candidates.push(href);
+    }
+    const toExtract = candidates.slice(0, 2).filter((url) => !seen.has(url));
+    if (toExtract.length && extractionCount + toExtract.length <= env.RESEARCH_MAX_EXTRACT_URLS) {
+      await stage("initial-extracting", "extracting");
+      toExtract.forEach((url) => seen.add(url));
+      extractionCount += toExtract.length;
+      initialExtractions = await Promise.all(
+        toExtract.map((url, index) => extractOrFailed(url, `initial-extract-${index}`)),
+      );
+      failedExtractions += initialExtractions.filter((s) => s.extractionStatus === "failed").length;
+      await checkpoint("initial-extract-save", async () => {
+        for (const source of initialExtractions) await service.saveSource(planId, runId, source);
+        return true;
+      });
+    }
+  }
+  const messages: ModelMessage[] = [
+    initialMessage(
+      initialSearches,
+      initialExtractions.length
+        ? initialExtractions.map((s) => modelFacingSource(s, env.MODEL_SOURCE_CHARS))
+        : null,
+    ),
+  ];
+  // Once the normal turn budget is spent, give the model a couple of extra turns that
+  // disallow further searching/extracting: it must synthesize the best possible answer
+  // from what was already gathered (a partial roadmap or a concrete finishWithoutGraph
+  // summary) instead of the run just going quiet with a generic refusal.
+  const wrapUpTurns = 2;
+  for (let turn = 0; turn < env.RESEARCH_MAX_TURNS + wrapUpTurns; turn++) {
+    const wrapUp = turn >= env.RESEARCH_MAX_TURNS;
+    if (turn === env.RESEARCH_MAX_TURNS)
+      messages.push({
+        role: "user",
+        content:
+          "The search and extraction budget is closed; no more searchSites or extractContent calls will run. " +
+          "Give the best possible source-grounded answer now from what has already been extracted: call " +
+          "submitRoadmap with a partial graph (null/UNKNOWN for anything unverified) if there is enough grounded " +
+          "material, or otherwise call finishWithoutGraph and concretely summarize, in the message, what was " +
+          "found so far (offices, rules, URLs, what remains unverified) instead of a generic refusal.",
+      });
     await stage(`planning-${turn}`, "planning");
     const decision = await checkpoint(`model-${turn}`, async () => {
       await check();
       return decided(model, `model-${turn}`, messages, signal());
     });
     messages.push(...decision.messages);
+    compactRejectedRoadmaps(messages);
     if (!decision.calls.length) {
       // Text-only reply despite toolChoice "required": nudge and continue; turns stay bounded.
       messages.push({
@@ -179,8 +320,35 @@ export async function researchWorkflow(
     const terminal = decision.calls.filter((c) =>
       ["submitRoadmap", "requestClarification", "finishWithoutGraph"].includes(c.name),
     );
-    if (terminal.length && decision.calls.length !== 1)
-      throw new CivicError(502, "MODEL_PROTOCOL_ERROR", "A final decision must be a separate tool call");
+    if (terminal.length && decision.calls.length !== 1) {
+      // A terminal call batched with others is a protocol violation, not a fatal error:
+      // reject the whole batch and let the model retry the terminal call alone. This costs
+      // a turn but keeps a bundling mistake from crashing an otherwise-successful run.
+      decision.calls.forEach((call) =>
+        messages.push({
+          role: "tool",
+          content: [
+            {
+              type: "tool-result",
+              toolCallId: call.id,
+              toolName: call.name,
+              output: {
+                type: "json",
+                value: json({
+                  error:
+                    "submitRoadmap, requestClarification and finishWithoutGraph must be the only call in their turn. Retry with just that one call, with no searchSites/extractContent alongside it.",
+                }),
+              },
+            },
+          ],
+        }),
+      );
+      continue;
+    }
+    // Budgets are reserved in call order below; the searches/extractions of one turn then run in parallel.
+    const work: Array<() => Promise<unknown>> = [];
+    let searched = false,
+      extracting = false;
     for (let index = 0; index < decision.calls.length; index++) {
       const call = decision.calls[index];
       const key = `tool-${turn}-${index}`;
@@ -194,42 +362,43 @@ export async function researchWorkflow(
             error:
               "requestClarification needs a message and 1-5 well-formed questions. Ask only necessary context.",
           };
-        } else {
-          let questions: Question[] | null = null;
-          try {
-            questions = parsed.data.questions.map((q) => parse<Question>("Question", q));
-          } catch {
-            output = {
-              error: "A question does not match the Question schema. Fix ids, text, type and evidenceIds.",
-            };
-          }
-          if (
-            questions &&
-            questions.some((q) =>
-              q.evidenceIds.some((id) => !plan.graphJson.evidence.some((e) => e.id === id)),
-            )
-          ) {
-            output = {
-              error: "Clarification references unknown evidence. Use only evidence IDs from this plan.",
-            };
-            questions = null;
-          }
-          if (questions)
-            return checkpoint(key, () =>
-              service.finish(planId, runId, {
-                outcome: "needs_clarification",
-                text: parsed.data.message,
-                resolution: {
-                  status: "needs_clarification",
-                  message: parsed.data.message,
-                  reasonCode: null,
-                  procedureVersionId: plan.procedureVersionId,
-                  questions,
-                  requirementOptions: [],
-                },
-              }),
-            );
+          work[index] ??= async () => output;
+          continue;
         }
+        let questions: Question[] | null = null;
+        try {
+          questions = parsed.data.questions.map((q) => parse<Question>("Question", q));
+        } catch {
+          output = {
+            error: "A question does not match the Question schema. Fix ids, text, type and evidenceIds.",
+          };
+        }
+        if (
+          questions &&
+          questions.some((q) => q.evidenceIds.some((id) => !plan.graphJson.evidence.some((e) => e.id === id)))
+        ) {
+          output = {
+            error: "Clarification references unknown evidence. Use only evidence IDs from this plan.",
+          };
+          questions = null;
+        }
+        if (questions)
+          return checkpoint(key, () =>
+            service.finish(planId, runId, {
+              outcome: "needs_clarification",
+              text: parsed.data.message,
+              resolution: {
+                status: "needs_clarification",
+                message: parsed.data.message,
+                reasonCode: null,
+                procedureVersionId: plan.procedureVersionId,
+                questions,
+                requirementOptions: [],
+              },
+            }),
+          );
+        work[index] ??= async () => output;
+        continue;
       }
       if (call.name === "finishWithoutGraph") {
         const parsed = z
@@ -243,14 +412,22 @@ export async function researchWorkflow(
             error:
               "finishWithoutGraph needs an outcome (answer_only, unsupported, insufficient_evidence) and a message.",
           };
-        } else {
-          const value = parsed.data;
-        if (job.run.intent !== "ask" && value.outcome === "answer_only")
-          throw new CivicError(
-            502,
-            "MODEL_PROTOCOL_ERROR",
-            "Research must produce a graph, clarification or explicit coverage gap",
-          );
+          work[index] ??= async () => output;
+          continue;
+        }
+        const value = parsed.data;
+        // answer_only only makes sense for "ask" intent (answering from an already-saved
+        // roadmap); a generate/revise run must produce a graph, a clarification or an
+        // explicit coverage gap. Reject and let the model retry with unsupported or
+        // insufficient_evidence instead of crashing the run over its own wording choice.
+        if (job.run.intent !== "ask" && value.outcome === "answer_only") {
+          output = {
+            error:
+              'answer_only is only valid for "ask" intent. This run must end with a graph, requestClarification, or finishWithoutGraph using outcome "unsupported" or "insufficient_evidence" — resubmit with one of those and the same message if it still applies.',
+          };
+          work[index] ??= async () => output;
+          continue;
+        }
         if (failedExtractions > 0 && extractionCount === failedExtractions)
           throw new CivicError(502, "EXTRACTION_UNAVAILABLE", "No requested source could be extracted");
         if (value.outcome === "answer_only") {
@@ -279,12 +456,17 @@ export async function researchWorkflow(
           const verdict = z
             .object({ supported: z.boolean(), reasons: z.array(z.string()) })
             .parse(verification.calls.find((c) => c.name === "verify")?.input);
-          if (!verdict.supported)
-            throw new CivicError(
-              502,
-              "ANSWER_NOT_GROUNDED",
-              "The answer could not be grounded in available sources",
-            );
+          if (!verdict.supported) {
+            // Not grounded: reject and let the model retry rather than crashing the run —
+            // the grounding guarantee stays intact, but a recoverable disagreement no
+            // longer discards everything already found.
+            output = {
+              error: "This answer could not be grounded in the provided evidence/sources.",
+              reasons: verdict.reasons,
+            };
+            work[index] ??= async () => output;
+            continue;
+          }
         }
         return checkpoint(key, () =>
           service.finish(planId, runId, {
@@ -304,7 +486,6 @@ export async function researchWorkflow(
               : {}),
           }),
         );
-        }
       }
       if (call.name === "submitRoadmap") {
         await stage(`validating-${turn}`, "validating");
@@ -372,6 +553,14 @@ export async function researchWorkflow(
           };
         } else output = validation.error;
       } else if (call.name === "searchSites") {
+        if (wrapUp) {
+          output = {
+            error:
+              "Research budget is closed. Call finishWithoutGraph or submitRoadmap now with your best current findings.",
+          };
+          work[index] ??= async () => output;
+          continue;
+        }
         const parsed = z
           .object({
             query: z.string().min(3).max(500),
@@ -381,43 +570,49 @@ export async function researchWorkflow(
           .safeParse(call.input);
         if (!parsed.success) {
           output = {
-            error: "searchSites needs a query (3-500 chars), a scope (curated or discover) and up to 13 site IDs.",
+            error:
+              "searchSites needs a query (3-500 chars), a scope (curated or discover) and up to 13 site IDs.",
           };
         } else {
           const input = parsed.data;
-        const unknownIds = input.siteIds.filter((id) => !sites.some((s) => s.slug === id));
-        // Let the model correct a bad site ID instead of failing the whole run; it isn't counted as a search.
-        if (unknownIds.length)
-          output = {
-            error: `Unknown siteIds: ${unknownIds.join(", ")}. Use only these IDs: ${sites.map((s) => s.slug).join(", ")}.`,
-          };
-        else if (++searchCount > 3)
-          output = {
-            error: "Search budget exhausted. Use existing sources or report insufficient evidence.",
-          };
-        else {
-          const domains =
-            input.scope === "curated"
-              ? sites
-                  .filter((s) => !input.siteIds.length || input.siteIds.includes(s.slug))
-                  .map((s) => new URL(s.url).hostname)
-              : [];
-          await stage(`searching-${turn}-${index}`, "searching");
-          const hits = await checkpoint(key, async () => {
-            await check();
-            return retrieval.search(input.query, domains, signal());
-          });
-          hits.forEach((h) => allowed.add(new URL(h.url).href));
-          output = { results: hits };
-          await checkpoint(`${key}-progress`, () =>
-            service.progress(planId, runId, "searching", { sourcesDiscovered: allowed.size - sites.length }),
-          );
+          const unknownIds = input.siteIds.filter((id) => !sites.some((s) => s.slug === id));
+          // Let the model correct a bad site ID instead of failing the whole run; it isn't counted as a search.
+          if (unknownIds.length)
+            output = {
+              error: `Unknown siteIds: ${unknownIds.join(", ")}. Use only these IDs: ${sites.map((s) => s.slug).join(", ")}.`,
+            };
+          else if (++searchCount > 3)
+            output = {
+              error: "Search budget exhausted. Use existing sources or report insufficient evidence.",
+            };
+          else {
+            const domains =
+              input.scope === "curated"
+                ? sites
+                    .filter((s) => !input.siteIds.length || input.siteIds.includes(s.slug))
+                    .map((s) => new URL(s.url).hostname)
+                : [];
+            searched = true;
+            work[index] = async () => {
+              const hits = await checkpoint(key, async () => {
+                await check();
+                return retrieval.search(input.query, domains, signal());
+              });
+              hits.forEach((h) => allowed.add(new URL(h.url).href));
+              return { results: hits };
+            };
           }
         }
       } else if (call.name === "extractContent") {
-        const parsed = z
-          .object({ urls: z.array(z.string().url()).min(1).max(2) })
-          .safeParse(call.input);
+        if (wrapUp) {
+          output = {
+            error:
+              "Research budget is closed. Call finishWithoutGraph or submitRoadmap now with your best current findings.",
+          };
+          work[index] ??= async () => output;
+          continue;
+        }
+        const parsed = z.object({ urls: z.array(z.string().url()).min(1).max(2) }).safeParse(call.input);
         if (!parsed.success) {
           output = {
             error:
@@ -425,65 +620,31 @@ export async function researchWorkflow(
           };
         } else {
           const input = parsed.data;
-        const fresh = input.urls.filter((url) => !seen.has(new URL(url).href));
-        const notAllowed = fresh.filter((url) => !allowed.has(new URL(url).href));
-        // Still never fetched; the model is told to use search results instead of failing the run.
-        if (notAllowed.length)
-          output = {
-            error: `Only URLs returned by searchSites or listed in the source registry can be extracted. Not allowed: ${notAllowed.join(", ")}`,
-          };
-        else if (extractionCount + fresh.length > env.RESEARCH_MAX_EXTRACT_URLS)
-          output = { error: "Extraction budget exhausted." };
-        else {
-          extractionCount += fresh.length;
-          fresh.forEach((url) => seen.add(new URL(url).href));
-          await stage(`extracting-${turn}-${index}`, "extracting");
-          const extracted = await Promise.all(
-            fresh.map((url, urlIndex) =>
-              checkpoint(`${key}-url-${urlIndex}`, async () => {
-                await check();
-                try {
-                  return await retrieval.extract(url, signal());
-                } catch (error) {
-                  const problem = shortError(error);
-                  if (problem.code.endsWith("NOT_CONFIGURED")) throw error;
-                  const failed: ExtractedSource = {
-                    id: `failed_${fingerprint(url).slice(0, 20)}`,
-                    url,
-                    finalUrl: null,
-                    title: url,
-                    siteId: null,
-                    origin: "discovered",
-                    authority: "unclassified",
-                    provider: "firecrawl",
-                    extractionStatus: "failed",
-                    retrievedAt: null,
-                    publishedAt: null,
-                    crawlTime: null,
-                    partial: false,
-                    pagesParsed: null,
-                    totalPages: null,
-                    ocrUsed: null,
-                    excerpts: [],
-                    warnings: [],
-                    error: problem,
-                    markdown: "",
-                    versionId: "failed",
-                  };
-                  return failed;
-                }
-              }),
-            ),
-          );
-          failedExtractions += extracted.filter((s) => s.extractionStatus === "failed").length;
-          await checkpoint(`${key}-save`, async () => {
-            for (const source of extracted) await service.saveSource(planId, runId, source);
-            return true;
-          });
-          // Full text is saved above; the model only needs a bounded window.
-          output = {
-            sources: extracted.map((s) => modelFacingSource(s, env.MODEL_SOURCE_CHARS)),
-          };
+          const fresh = input.urls.filter((url) => !seen.has(new URL(url).href));
+          const notAllowed = fresh.filter((url) => !allowed.has(new URL(url).href));
+          // Still never fetched; the model is told to use search results instead of failing the run.
+          if (notAllowed.length)
+            output = {
+              error: `Only URLs returned by searchSites or listed in the source registry can be extracted. Not allowed: ${notAllowed.join(", ")}`,
+            };
+          else if (extractionCount + fresh.length > env.RESEARCH_MAX_EXTRACT_URLS)
+            output = { error: "Extraction budget exhausted." };
+          else {
+            extractionCount += fresh.length;
+            fresh.forEach((url) => seen.add(new URL(url).href));
+            extracting = true;
+            work[index] = async () => {
+              const extracted = await Promise.all(
+                fresh.map((url, urlIndex) => extractOrFailed(url, `${key}-url-${urlIndex}`)),
+              );
+              failedExtractions += extracted.filter((s) => s.extractionStatus === "failed").length;
+              await checkpoint(`${key}-save`, async () => {
+                for (const source of extracted) await service.saveSource(planId, runId, source);
+                return true;
+              });
+              // Full text is saved above; the model only needs a bounded window.
+              return { sources: extracted.map((s) => modelFacingSource(s, env.MODEL_SOURCE_CHARS)) };
+            };
           }
         }
       } else {
@@ -491,6 +652,16 @@ export async function researchWorkflow(
           error: `Unknown tool "${call.name}". Use only: searchSites, extractContent, requestClarification, submitRoadmap, finishWithoutGraph.`,
         };
       }
+      work[index] ??= async () => output;
+    }
+    const current = extracting ? "extracting" : "searching";
+    if (searched || extracting) await stage(`tools-${turn}`, current);
+    const outputs = await Promise.all(work.map((run) => run()));
+    if (searched)
+      await checkpoint(`search-progress-${turn}`, () =>
+        service.progress(planId, runId, current, { sourcesDiscovered: allowed.size - sites.length }),
+      );
+    decision.calls.forEach((call, index) =>
       messages.push({
         role: "tool",
         content: [
@@ -498,16 +669,23 @@ export async function researchWorkflow(
             type: "tool-result",
             toolCallId: call.id,
             toolName: call.name,
-            output: { type: "json", value: json(output) },
+            output: { type: "json", value: json(outputs[index]) },
           },
         ],
-      });
-    }
+      }),
+    );
   }
-  return checkpoint("budget-exhausted", () =>
-    service.finish(planId, runId, {
+  return checkpoint("budget-exhausted", async () => {
+    // Even in this worst case (the model never reached a valid terminal call), surface
+    // whatever was actually found instead of a bare refusal.
+    const current = await check();
+    const found = current.runs[runId].sources.filter((s) => s.extractionStatus !== "failed");
+    const summary = found.length
+      ? ` Sources found so far: ${found.map((s) => `${s.title} (${s.finalUrl ?? s.url})`).join("; ")}.`
+      : "";
+    return service.finish(planId, runId, {
       outcome: "insufficient_evidence",
-      text: "Research reached its bounded tool budget without a supported roadmap. Refine the question or try again.",
-    }),
-  );
+      text: `Research reached its bounded tool budget without a supported roadmap.${summary} Refine the question or try again.`,
+    });
+  });
 }

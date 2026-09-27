@@ -40,10 +40,15 @@ export function createApp(options: { service?: CivicService; owner?: (req: Reque
       filter: (req, res) => (req.path.endsWith("/events") ? false : compression.filter(req, res)),
     }),
   );
-  app.use(express.json({ limit: "100kb" }));
   app.use(pinoHttp({ logger }));
 
-  app.use("/api/inngest", serve({ client: inngest, functions }));
+  // Inngest replays the full step-memoization state on every callback (extracted source
+  // markdown, message history, the large Graph tool schema, ...), which easily exceeds a
+  // normal API request size. It needs its own, much larger body limit, mounted before the
+  // general-purpose parser below so Inngest requests never hit the smaller one.
+  app.use("/api/inngest", express.json({ limit: "20mb" }), serve({ client: inngest, functions }));
+
+  app.use(express.json({ limit: "100kb" }));
 
   // Inngest uses its own signature verification; health/readiness stay public.
   if (env.AUTH_MODE === "clerk") {
