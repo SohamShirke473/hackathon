@@ -5,7 +5,7 @@ Express + Neon/PostgreSQL + Clerk + Vercel AI SDK + Inngest. Exa discovers sourc
 ## Setup
 
 1. Install root dependencies with `npm ci` (Node 22.22+ or Node 24 recommended for this repository).
-2. Copy `api/.env.example` to `api/.env`. Supply database, Clerk, NIM, Exa and Firecrawl credentials privately. Verify that `NIM_MODEL` is available to your account and supports tool calls.
+2. Copy `api/.env.example` to `api/.env`. Supply database, Clerk, model (Gateway default, NIM fallback), Exa and Firecrawl credentials privately. Verify that `AI_GATEWAY_MODEL` (default `openai/gpt-oss-safeguard-20b`) is available to your account and supports tool calls. NIM fallbacks are listed in `.env.example`.
 3. From the root, run `npm run db:civic:setup -w api`. It preserves existing data and seeds 13 source entries, including PARIVESH. This setup has not yet been run against the live database.
 4. Run `npm run dev -w api` and, separately, `npx inngest-cli@latest dev -u http://127.0.0.1:3000/api/inngest` for local Inngest execution.
 5. Use a Clerk session bearer token for `/api/plans` and its nested routes. See [AUTHENTICATION.md](./AUTHENTICATION.md).
@@ -18,7 +18,7 @@ The API is documented in the root [openapi.json](../openapi.json) and [openapi.y
 
 **Do not blindly run historical `db:migrate`: migration 0001 drops Todos.** The additive `db:civic:setup` applies `0002_civic_runtime.sql` idempotently without rewriting historical migration records. Reconcile the database's existing migration history before returning to general migration commands.
 
-Research acceptance persists a run before dispatching a stable Inngest event. Each model turn and external extraction has a checkpoint. Browser disconnect does not cancel a run; explicit cancellation prevents later tool checkpoints/commits. SSE events are replayable, with a saved-resource recovery path for expired cursors. Current budgets are three searches, six URLs, two simultaneous extractions, ten PDF pages/URL, ten model turns and 120 seconds from worker activation.
+Research acceptance persists a run before dispatching a stable Inngest event. Each model turn and external extraction has a checkpoint. Browser disconnect does not cancel a run; explicit cancellation prevents later tool checkpoints/commits. SSE events are replayable, with a saved-resource recovery path for expired cursors. Current budgets are three searches, four URLs, two simultaneous extractions, six PDF pages/URL and eight model turns from worker activation (all overridable via RESEARCH_MAX_* / MODEL_SOURCE_CHARS).
 
 Source text is untrusted input. Excerpts must match saved versions. The model's graph undergoes structural validation, a second model grounding check, and server-side readiness evaluation. Outputs remain unreviewed research; semantic checks are not official verification. Unknown/partial facts remain visible. User completion and document availability are explicit state operations.
 

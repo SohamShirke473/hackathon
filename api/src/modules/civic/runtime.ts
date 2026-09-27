@@ -7,7 +7,7 @@ export function civicService() {
   if (!instance) {
     const env = loadEnv();
     if (!env.DATABASE_URL) throw new CivicError(503, "DATABASE_NOT_CONFIGURED", "DATABASE_URL is required");
-    instance = new CivicService(new PostgresStore(env.DATABASE_URL), env.RESEARCH_TIMEOUT_MS);
+    instance = new CivicService(new PostgresStore(env.DATABASE_URL));
   }
   return instance;
 }

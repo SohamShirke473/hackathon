@@ -12,7 +12,9 @@ if (
   process.env.AUTH_MODE !== "local-test"
 )
   throw new Error("Live pre-Clerk checks require a loopback API and AUTH_MODE=local-test");
-const required = ["DATABASE_URL", "EXA_API_KEY", "FIRECRAWL_API_KEY", "NIM_API_KEY"];
+const provider = process.env.MODEL_PROVIDER ?? "gateway";
+const modelKey = provider === "nim" ? "NIM_API_KEY" : "AI_GATEWAY_API_KEY";
+const required = ["DATABASE_URL", "EXA_API_KEY", "FIRECRAWL_API_KEY", modelKey];
 const missing = required.filter((k) => !process.env[k]);
 if (missing.length) throw new Error(`Missing configuration: ${missing.join(", ")}`);
 const checks: Array<{ name: string; status: string; detail?: string }> = [];
@@ -204,7 +206,17 @@ try {
       gate = "failed";
     }
   }
-  const report = { at: new Date().toISOString(), mode: "live-pre-clerk", question, gate, checks };
+  const report = {
+    at: new Date().toISOString(),
+    mode: "live-pre-clerk",
+    model:
+      provider === "nim"
+        ? (process.env.NIM_MODEL ?? "deepseek-ai/deepseek-v4.1-flash")
+        : (process.env.AI_GATEWAY_MODEL ?? "openai/gpt-oss-safeguard-20b"),
+    question,
+    gate,
+    checks,
+  };
   const folder = new URL("../artifacts/", import.meta.url);
   await mkdir(folder, { recursive: true });
   await writeFile(new URL("live-smoke.json", folder), JSON.stringify(report, null, 2) + "\n");
