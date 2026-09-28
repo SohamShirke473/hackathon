@@ -1,30 +1,38 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
+  ArrowRight,
   ChevronLeft,
   ListChecks,
   MessageCircle,
   Network,
+  PartyPopper,
   Info,
 } from "lucide-react"
-import { useQuery } from "@tanstack/react-query"
-
 import { Button } from "@/components/ui/button.tsx"
+import { Checkbox } from "@/components/ui/checkbox.tsx"
+import { Label } from "@/components/ui/label.tsx"
 import { Progress } from "@/components/ui/progress.tsx"
-import type { Plan, StateOperation } from "@/lib/api/types.ts"
+import type { Graph, Plan, StateOperation } from "@/lib/api/types.ts"
 import { RoadmapGraph } from "@/features/graph/RoadmapGraph.tsx"
-import { STATUS_LEGEND, buildPlanView, getNextActionIds, stepStatus } from "../plan-view.ts"
+import {
+  GROUP_CLASSIFICATION_LABEL,
+  STATUS_LEGEND,
+  buildPlanView,
+  documentGroupsFor,
+  getNextActionIds,
+  stepStatus,
+  type PlanView,
+} from "../plan-view.ts"
+import { ChatMarkdown } from "./ChatMarkdown.tsx"
 import { NextActions } from "./NextActions.tsx"
 import { PlanChat } from "./PlanChat.tsx"
 import { StepChecklist } from "./StepChecklist.tsx"
 import { StepDetails } from "./StepDetails.tsx"
-import { useMessages } from "../hooks.ts"
-import { ResearchActivity } from "./ResearchActivity.tsx"
-import { plansApi } from "@/lib/api/client.ts"
 import { Link } from "react-router"
 import { cn } from "@/lib/utils.ts"
 
-type ViewMode = "map" | "checklist"
+type ViewMode = "map" | "checklist" | "documents"
 
 interface PlanWorkspaceProps {
   plan: Plan
@@ -48,23 +56,7 @@ function PlanWorkspaceContent({
   onEditAnswers,
 }: PlanWorkspaceProps) {
   const graph = plan.graphJson
-  const messages = useMessages(plan.id)
-  const result = [...(messages.data?.data ?? [])].reverse().find(
-    (message) =>
-      message.role === "assistant" &&
-      message.id !== message.metadata?.runId &&
-      message.metadata?.evidenceIds?.some((id) =>
-        graph.evidence.some((e) => e.id === id)
-      )
-  )
   const view = useMemo(() => buildPlanView(graph), [graph])
-  const researchRunId = result?.metadata?.runId
-  const researchRun = useQuery({
-    queryKey: ["research-summary", plan.id, researchRunId],
-    queryFn: () => plansApi.getRun(plan.id, researchRunId!),
-    enabled: !!researchRunId,
-    retry: false,
-  })
   const [mode, setMode] = useState<ViewMode>("map")
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
@@ -136,7 +128,6 @@ function PlanWorkspaceContent({
       onEditAnswers={() => onEditAnswers()}
     />
   )
-
   const eyebrow = sourceReview
     ? "Your research · Source collection"
     : draft ? "Your research · Draft roadmap" : "Your research · Procedure roadmap"
@@ -163,7 +154,7 @@ function PlanWorkspaceContent({
       </div>
 
       {/* Roadmap header */}
-      <header className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+      <header className="flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <p className="text-[11px] font-bold tracking-widest text-primary uppercase">
             {eyebrow}
@@ -172,7 +163,7 @@ function PlanWorkspaceContent({
             {plan.title}
           </h1>
           {!sourceReview ? (
-            <div className="mt-3 flex max-w-md items-center gap-3">
+            <div className="mt-3 flex max-w-xl items-center gap-3">
               <Progress
                 value={progress.percent ?? 0}
                 aria-label="Plan progress"
@@ -189,95 +180,156 @@ function PlanWorkspaceContent({
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {/* View toggle */}
-          <div className="flex items-center rounded-lg border bg-muted/40 p-1 gap-1">
-            <button
-              type="button"
-              onClick={() => setMode("map")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-all",
-                mode === "map"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-              aria-pressed={mode === "map"}
-            >
-              <Network className="size-4" aria-hidden="true" /> Graph
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("checklist")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-all",
-                mode === "checklist"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-              aria-pressed={mode === "checklist"}
-            >
-              <ListChecks className="size-4" aria-hidden="true" /> Tiles
-            </button>
+        {!sourceReview && (
+          <div className="grid shrink-0 grid-cols-2 divide-x divide-border border-l sm:grid-cols-4">
+            <HeaderMetric label="Total steps" value={view.steps.length} variant="neutral" />
+            <HeaderMetric label="Completed" value={completedCount} variant="done" />
+            <HeaderMetric label="Need verification" value={needsVerificationCount} variant="verify" />
+            <HeaderMetric label="Ready to do" value={readyCount} variant="ready" />
           </div>
-        </div>
+        )}
       </header>
-
-      {/* Status metric cards */}
-      {!sourceReview && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatusMetric
-            label="Total steps"
-            value={view.steps.length}
-            variant="neutral"
-          />
-          <StatusMetric
-            label="Completed"
-            value={completedCount}
-            variant="done"
-          />
-          <StatusMetric
-            label="Need verification"
-            value={needsVerificationCount}
-            variant="verify"
-          />
-          <StatusMetric
-            label="Ready to do"
-            value={readyCount}
-            variant="ready"
-          />
-        </div>
-      )}
-      {sourceReview && (
-        <div className="grid grid-cols-3 gap-3">
-          <Metric label="Source cards" value={view.steps.length} />
-          <Metric label="Unique sources" value={new Set(graph.evidence.map((e) => e.sourceUrl)).size} />
-          <Metric label="Connections" value={connectionCount} />
-        </div>
-      )}
 
       {/* "Next Up" section — driven by the same evaluator action list as the inspector */}
       {!sourceReview && <NextUpSection graph={graph} view={view} onSelectStep={selectStep} />}
 
-      {/* Research data collapsibles - compact */}
-      {(result || researchRun.data?.progress.research) && (
-        <div className="flex flex-col gap-2">
-          {result && (
-            <details className="rounded-xl border bg-card px-4 py-3">
-              <summary className="cursor-pointer text-sm font-semibold">
-                Read research summary
-              </summary>
-            </details>
-          )}
-          {researchRun.data?.progress.research && (
-            <details className="rounded-xl border bg-card px-4 py-3">
-              <summary className="cursor-pointer text-sm font-semibold">How this answer was researched</summary>
-              <ResearchActivity research={researchRun.data.progress.research} />
-            </details>
-          )}
+      {/* Alerts strip (non-verified, missing connections, etc.) */}
+      {(alerts.length > 0 || (view.steps.length > 1 && !connectionCount)) && (
+        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+          <div>
+            <p className="font-semibold">
+              {sourceReview
+                ? "Sources found. Procedure still unverified."
+                : "Some details still need checking."}
+            </p>
+            <p className="text-muted-foreground">
+              {draft
+                ? "Your roadmap is ready to explore. Steps and their suggested order still need review."
+                : !connectionCount
+                  ? "No order is established between these cards."
+                  : "Select a step to inspect its evidence."}
+            </p>
+          </div>
         </div>
       )}
 
-      {/* Unresolved questions notice */}
+      {/* Roadmap workspace */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <section
+          aria-label={mode === "map" ? "Steps map" : "Steps checklist"}
+          className="flex min-w-0 flex-col gap-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[13px] font-bold tracking-widest text-muted-foreground uppercase">
+                {sourceReview ? "Research sources" : "Your roadmap"}
+              </h2>
+              {!sourceReview && (
+                <VerifiedLabel
+                  open={verifiedTooltipOpen}
+                  onToggle={() => setVerifiedTooltipOpen((o) => !o)}
+                  onClose={() => setVerifiedTooltipOpen(false)}
+                />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("map")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-all",
+                  mode === "map"
+                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                aria-pressed={mode === "map"}
+              >
+                <Network className="size-4" aria-hidden="true" /> Graph
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("checklist")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-all",
+                  mode === "checklist"
+                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+                aria-pressed={mode === "checklist"}
+              >
+                <ListChecks className="size-4" aria-hidden="true" /> Tiles
+              </button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setMode("documents")}
+                aria-pressed={mode === "documents"}
+                className={cn(
+                  mode === "documents" &&
+                  "border-primary bg-primary text-primary-foreground shadow-sm"
+                )}
+              >
+                Required Documents
+              </Button>
+            </div>
+          </div>
+
+          {mode === "map" ? (
+            <>
+              {!sourceReview && <Legend draft={draft} />}
+
+              <div className="h-[min(65svh,640px)] min-h-[420px]">
+                <RoadmapGraph
+                  key={`${plan.id}:${plan.procedureVersionId}`}
+                  graph={graph}
+                  view={view}
+                  selectedStepId={selectedStepId}
+                  onSelectStep={selectStep}
+                />
+              </div>
+
+              <p className="px-1 text-xs text-muted-foreground">
+                Select a step for details. Drag its grip to reposition it,
+                drag empty space to pan, and use + / − to zoom.
+              </p>
+            </>
+          ) : mode === "checklist" ? (
+            <StepChecklist
+              view={view}
+              selectedStepId={selectedStepId}
+              saving={saving}
+              onSelectStep={selectStep}
+              onUpdate={onUpdate}
+              sourceReview={sourceReview}
+            />
+          ) : (
+            <RequiredDocumentsView
+              graph={graph}
+              view={view}
+              selectedStepId={selectedStepId}
+              onSelectStep={selectStep}
+              saving={saving}
+              onUpdate={onUpdate}
+              onAsk={(issue) => {
+                setChatPrompt(issue)
+                setChatOpen(true)
+              }}
+            />
+          )}
+        </section>
+
+        {/* Right-side step inspector */}
+        <aside
+          ref={detailsRef}
+          aria-label={sourceReview ? "Source details" : selectedStepId ? "Step details" : "Next actions"}
+          className="min-w-0 scroll-mt-28 rounded-2xl border bg-card p-5 shadow-sm lg:sticky lg:top-4"
+        >
+          {details ?? nextActions}
+        </aside>
+      </div>
+
+      {/* Secondary notices stay below the roadmap workspace. */}
       {unresolvedQuestions.length > 0 && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
@@ -308,92 +360,6 @@ function PlanWorkspaceContent({
         </p>
       )}
 
-      {/* Main 2-column layout */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <section
-          aria-label={mode === "map" ? "Steps map" : "Steps checklist"}
-          className="flex min-w-0 flex-col gap-3"
-        >
-          {/* Section header */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="text-[13px] font-bold tracking-widest text-muted-foreground uppercase">
-                {sourceReview ? "Research sources" : "Your roadmap"}
-              </h2>
-              {!sourceReview && (
-                <VerifiedLabel
-                  open={verifiedTooltipOpen}
-                  onToggle={() => setVerifiedTooltipOpen((o) => !o)}
-                  onClose={() => setVerifiedTooltipOpen(false)}
-                />
-              )}
-            </div>
-            <span className="text-xs text-muted-foreground">
-              {mode === "map"
-                ? "Select a step to inspect it"
-                : "Select a step to view details, requirements and sources"}
-            </span>
-          </div>
-
-          {/* Alerts strip (non-verified, missing connections, etc.) */}
-          {(alerts.length > 0 || (view.steps.length > 1 && !connectionCount)) && (
-            <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5 text-sm">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
-              <div>
-                <p className="font-semibold">
-                  {sourceReview
-                    ? "Sources found. Procedure still unverified."
-                    : "Some details still need checking."}
-                </p>
-                <p className="text-muted-foreground">
-                  {draft
-                    ? "Your roadmap is ready to explore. Steps and their suggested order still need review."
-                    : !connectionCount
-                    ? "No order is established between these cards."
-                    : "Select a step to inspect its evidence."}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {mode === "map" ? (
-            <>
-              <div className="h-[min(65svh,640px)] min-h-[420px]">
-                <RoadmapGraph
-                  key={`${plan.id}:${plan.procedureVersionId}`}
-                  graph={graph}
-                  view={view}
-                  selectedStepId={selectedStepId}
-                  onSelectStep={selectStep}
-                />
-              </div>
-              {!sourceReview && <Legend draft={draft} />}
-              <p className="px-1 text-xs text-muted-foreground">
-                Select a step for details. Drag its grip to reposition it, drag empty space to pan, and use + / − to zoom.
-              </p>
-            </>
-          ) : (
-            <StepChecklist
-              view={view}
-              selectedStepId={selectedStepId}
-              saving={saving}
-              onSelectStep={selectStep}
-              onUpdate={onUpdate}
-              sourceReview={sourceReview}
-            />
-          )}
-        </section>
-
-        {/* Right-side step inspector */}
-        <aside
-          ref={detailsRef}
-          aria-label={sourceReview ? "Source details" : selectedStepId ? "Step details" : "Next actions"}
-          className="min-w-0 scroll-mt-28 rounded-2xl border bg-card p-5 shadow-sm lg:sticky lg:top-4"
-        >
-          {details ?? nextActions}
-        </aside>
-      </div>
-
       {(isSample || isResearch) && (
         <p className="text-center text-xs text-muted-foreground">
           {isSample
@@ -416,18 +382,238 @@ function PlanWorkspaceContent({
   )
 }
 
-// ── Status metric card ──────────────────────────────────────────────────────
+// ── Header metrics ─────────────────────────────────────────────────────────
 
 type MetricVariant = "neutral" | "done" | "verify" | "ready"
 
-const METRIC_STYLES: Record<MetricVariant, { dot: string; label: string }> = {
-  neutral: { dot: "bg-muted-foreground/20 text-muted-foreground", label: "" },
-  done: { dot: "bg-success/15 text-success", label: "" },
-  verify: { dot: "bg-warning/15 text-warning-foreground", label: "" },
-  ready: { dot: "bg-primary/12 text-primary", label: "" },
+const METRIC_STYLES: Record<MetricVariant, string> = {
+  neutral: "text-muted-foreground",
+  done: "text-success",
+  verify: "text-warning-foreground",
+  ready: "text-primary",
 }
 
-function StatusMetric({
+function RequiredDocumentsView({
+  graph,
+  view,
+  selectedStepId,
+  onSelectStep,
+  saving,
+  onUpdate,
+  onAsk,
+}: {
+  graph: Graph
+  view: PlanView
+  selectedStepId: string | null
+  onSelectStep: (id: string) => void
+  saving: boolean
+  onUpdate: (operation: StateOperation) => void
+  onAsk?: (issue: string) => void
+}) {
+  const steps = view.steps
+
+  return (
+    <div className="rounded-2xl border bg-card">
+      <div className="border-b px-5 py-4">
+        <h3 className="text-base font-semibold">
+          Required documents
+        </h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Documents identified for the steps in your roadmap.
+          Select a step to view its checklist.
+        </p>
+      </div>
+
+      <div className="divide-y">
+        {steps.map((step) => {
+          const documentGroups = documentGroupsFor(graph, view, step.id)
+          const documentCount = documentGroups.reduce(
+            (count, group) => count + group.items.length,
+            0
+          )
+
+          const selected = selectedStepId === step.id
+          const evaluated = view.evaluated.get(step.id)
+          const status = stepStatus(evaluated)
+          const number = view.stepNumber.get(step.id)
+
+          return (
+            <button
+              key={step.id}
+              type="button"
+              onClick={() => onSelectStep(step.id)}
+              className={cn(
+                "flex w-full items-center gap-4 px-5 py-4 text-left transition-colors",
+                "hover:bg-muted/40",
+                selected && "bg-primary/5"
+              )}
+            >
+              <span
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                  status.solid
+                )}
+              >
+                {String(number ?? "").padStart(2, "0")}
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">
+                  {step.title}
+                </p>
+
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {documentCount > 0
+                    ? `${documentCount} ${documentCount === 1 ? "document" : "documents"
+                    }`
+                    : "No document checklist extracted"}
+                </p>
+              </div>
+
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                  status.badge
+                )}
+              >
+                {status.label}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      {selectedStepId && (
+        <DocumentChecklistPanel
+          graph={graph}
+          view={view}
+          stepId={selectedStepId}
+          saving={saving}
+          onUpdate={onUpdate}
+          onAsk={onAsk}
+        />
+      )}
+    </div>
+  )
+}
+
+function DocumentChecklistPanel({
+  graph,
+  view,
+  stepId,
+  saving,
+  onUpdate,
+  onAsk,
+}: {
+  graph: Graph
+  view: PlanView
+  stepId: string
+  saving: boolean
+  onUpdate: (operation: StateOperation) => void
+  onAsk?: (issue: string) => void
+}) {
+  const documentGroups = documentGroupsFor(graph, view, stepId)
+
+  const noDocuments = graph.evaluation.warnings.find(
+    (w) =>
+      w.code === "NO_DOCUMENTS_REQUIRED" &&
+      w.nodeIds.includes(stepId)
+  )
+
+  if (documentGroups.length === 0) {
+    return (
+      <div className="border-t p-5">
+        <p className="text-sm text-muted-foreground">
+          {noDocuments
+            ? "The cited source says no documents are required for this step."
+            : "A document checklist has not been extracted for this step yet. This does not mean that no documents are needed."}
+        </p>
+
+        {!noDocuments && onAsk && (
+          <Button
+            variant="outline"
+            className="mt-4"
+            onClick={() =>
+              onAsk(
+                "Which documents are required for this step? Please research missing details and cite official sources."
+              )
+            }
+          >
+            Ask about missing documents
+          </Button>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="border-t p-5">
+      <div className="space-y-6">
+        {documentGroups.map(({ group, items }) => (
+          <fieldset key={group.id} className="space-y-2">
+            <legend className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {group.classification &&
+                GROUP_CLASSIFICATION_LABEL[group.classification]
+                ? GROUP_CLASSIFICATION_LABEL[group.classification]
+                : group.mode === "any"
+                  ? "Any one of these is enough"
+                  : "You need all of these"}
+            </legend>
+
+            {items.map((item) => {
+              const id = `doc-${stepId}-${item.id}`
+
+              const checked =
+                graph.state.declaredRequirementIds.includes(item.id)
+
+              return (
+                <Label
+                  key={item.id}
+                  htmlFor={id}
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal",
+                    checked && "border-success/40 bg-success/5"
+                  )}
+                >
+                  <Checkbox
+                    id={id}
+                    checked={checked}
+                    disabled={saving}
+                    onCheckedChange={(value) =>
+                      onUpdate({
+                        type: "set_requirement_available",
+                        requirementId: item.id,
+                        available: value === true,
+                      })
+                    }
+                    className="mt-0.5"
+                  />
+
+                  <div className="min-w-0">
+                    <span className="block font-medium">
+                      {item.title}
+                    </span>
+
+                    <div className="text-muted-foreground">
+                      <ChatMarkdown text={item.description} />
+                    </div>
+                  </div>
+                </Label>
+              )
+            })}
+          </fieldset>
+        ))}
+
+        <p className="text-xs text-muted-foreground">
+          Ticking a document only records that you have it. It does not
+          verify it.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function HeaderMetric({
   label,
   value,
   variant,
@@ -436,27 +622,18 @@ function StatusMetric({
   value: number
   variant: MetricVariant
 }) {
-  const s = METRIC_STYLES[variant]
+  const color = METRIC_STYLES[variant]
   return (
-    <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3">
+    <div className="flex min-w-[92px] flex-col gap-0.5 px-4 py-1 first:pl-4 last:pr-0">
       <span
         className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold tabular-nums",
-          s.dot
+          "text-xl font-bold tabular-nums",
+          color
         )}
       >
         {value}
       </span>
-      <p className="text-sm font-medium leading-tight text-muted-foreground">{label}</p>
-    </div>
-  )
-}
-
-function Metric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-xl border bg-card px-4 py-3">
-      <p className="text-xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium leading-tight text-muted-foreground">{label}</p>
     </div>
   )
 }
@@ -507,10 +684,6 @@ function VerifiedLabel({
 }
 
 // ── Next Up section ────────────────────────────────────────────────────────
-
-import type { Graph } from "@/lib/api/types.ts"
-import type { PlanView } from "../plan-view.ts"
-import { ArrowRight, PartyPopper } from "lucide-react"
 
 function NextUpSection({
   graph,
@@ -613,30 +786,23 @@ function NextUpCard({
         <p className={cn("font-semibold leading-snug", compact ? "text-sm" : "text-[15px]")}>
           {step?.title}
         </p>
-        {!compact && (
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            {step?.description}
-          </p>
-        )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {!compact && (
-          <span
-            className={cn(
-              "mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium",
-              status.badge
-            )}
-          >
-            {status.label}
-          </span>
-        )}
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[11px] font-medium",
+            status.badge
+          )}
+        >
+          {status.label}
+        </span>
         <Button
           size="sm"
-          variant={compact ? "ghost" : "default"}
+          variant="default"
           className="shrink-0 gap-1"
           onClick={() => onSelect(id)}
         >
-          {compact ? "Open" : "Open step"} <ArrowRight className="size-3.5" />
+          Open step <ArrowRight className="size-3.5" />
         </Button>
       </div>
     </div>
@@ -648,7 +814,7 @@ function NextUpCard({
 function Legend({ draft = false }: { draft?: boolean }) {
   return (
     <ul
-      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-muted-foreground"
+      className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border-b bg-card/95 px-1 py-2 text-xs text-muted-foreground backdrop-blur-sm"
       aria-label="Legend"
     >
       {STATUS_LEGEND.map(({ key, label, icon: Icon, solid }) => (

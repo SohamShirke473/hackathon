@@ -50,6 +50,7 @@ interface StepDetailsProps {
   planId?: string
   revision?: number
   onAsk?: (issue: string) => void
+  openDocumentsRequest?: number
 }
 
 /** Details drawer: current step → blocker → next action → documents → sources (design doc §10, §15). */
@@ -65,11 +66,15 @@ export function StepDetails({
   planId,
   revision,
   onAsk,
+  openDocumentsRequest = 0,
 }: StepDetailsProps) {
-  const [tab, setTab] = useState<string>("overview")
+  const [tab, setTab] = useState<string>(
+    openDocumentsRequest > 0 ? "documents" : "overview"
+  )
   const queryClient = useQueryClient()
   const [checkingDocuments, setCheckingDocuments] = useState(false)
   const [documentMessage, setDocumentMessage] = useState("")
+
   async function checkDocuments() {
     if (!planId || revision == null) return
     setCheckingDocuments(true); setDocumentMessage("")
