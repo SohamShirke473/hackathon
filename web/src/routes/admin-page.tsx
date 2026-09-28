@@ -1,11 +1,4 @@
 import { useState } from "react"
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ShieldAlert,
-  Sparkles,
-  TrendingDown,
-} from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Badge } from "@/components/ui/badge.tsx"
 import { Button } from "@/components/ui/button.tsx"
@@ -30,13 +23,11 @@ import {
 } from "@/components/ui/tabs.tsx"
 import { AdminApiError } from "@/lib/api/admin-client.ts"
 import type {
-  AdminAnalytics,
   AdminAuthority,
   AdminContentSummary,
   AdminSourceRegistryEntry,
 } from "@/lib/api/admin-types.ts"
 import {
-  useAdminAnalytics,
   useAdminContent,
   useAdminRegistry,
   useCreateContent,
@@ -47,6 +38,9 @@ import {
   useEditRegistry,
   useReviewContent,
 } from "@/features/admin/hooks.ts"
+import { AnalyticsTab } from "@/features/admin/analytics/AnalyticsTab.tsx"
+
+export { AnalyticsTab } from "@/features/admin/analytics/AnalyticsTab.tsx"
 
 const AUTHORITIES: AdminAuthority[] = [
   "official",
@@ -59,8 +53,21 @@ function isForbidden(error: unknown) {
   return error instanceof AdminApiError && error.status === 403
 }
 
+function Forbidden() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col items-center rounded-2xl border border-dashed bg-card px-6 py-14 text-center">
+      <h2 className="text-xl font-semibold">{t("admin.forbiddenTitle")}</h2>
+      <p className="mt-1 max-w-sm text-muted-foreground">
+        {t("admin.forbiddenBody")}
+      </p>
+    </div>
+  )
+}
+
 export function AdminPage() {
   const { t } = useTranslation()
+  const [activeTab, setActiveTab] = useState("content")
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-10">
       <header>
@@ -71,7 +78,7 @@ export function AdminPage() {
           {t("admin.subtitle")}
         </p>
       </header>
-      <Tabs defaultValue="content" className="mt-8">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-8">
         <TabsList>
           <TabsTrigger value="content">{t("admin.tabs.content")}</TabsTrigger>
           <TabsTrigger value="registry">{t("admin.tabs.registry")}</TabsTrigger>
@@ -86,379 +93,9 @@ export function AdminPage() {
           <RegistryTab />
         </TabsContent>
         <TabsContent value="analytics" className="mt-6">
-          <AnalyticsTab />
+          <AnalyticsTab onReviewRegistry={() => setActiveTab("registry")} />
         </TabsContent>
       </Tabs>
-    </div>
-  )
-}
-
-type DashboardMetrics = {
-  roadmapRatePercent: number
-  engagedRatePercent: number
-  sourceCoveragePercent: number
-  topQuery: { text: string; count: number } | null
-  topGap: { key: string; count: number } | null
-}
-
-/**
- * Pure so it's easy to unit-test independent of react-query/i18n; percentages are 0-100, rounded.
- * Headline numbers are deliberately framed as "how far people got" (roadmap delivered, engaged,
- * source-backed), not "how many finished absolutely everything" — a 100%-completion bar is not
- * a fair top-line metric for an informational tool people dip in and out of.
- */
-function buildDashboardMetrics(data: AdminAnalytics): DashboardMetrics {
-  const total = data.totalPlans
-  const pct = (numerator: number, denominator: number) =>
-    denominator > 0 ? Math.round((numerator / denominator) * 100) : 0
-  const stage = (key: string) => data.funnel.find((s) => s.key === key)
-
-  const totalRuns = data.runOutcomes.reduce(
-    (sum, outcome) => sum + outcome.count,
-    0
-  )
-  const totalGaps = data.contentGaps.reduce((sum, gap) => sum + gap.count, 0)
-
-  return {
-    roadmapRatePercent: pct(stage("roadmap_ready")?.count ?? 0, total),
-    engagedRatePercent: pct(stage("engaged")?.count ?? 0, total),
-    sourceCoveragePercent: totalRuns > 0 ? 100 - pct(totalGaps, totalRuns) : 100,
-    topQuery: data.topQueries[0]
-      ? { text: data.topQueries[0].text, count: data.topQueries[0].count }
-      : null,
-    topGap: data.contentGaps[0]
-      ? { key: data.contentGaps[0].key, count: data.contentGaps[0].count }
-      : null,
-  }
-}
-
-function StatTile({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string
-  value: string
-  tone?: "default" | "success" | "warning"
-}) {
-  return (
-    <div className="rounded-xl border bg-card p-5">
-      <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-        {label}
-      </p>
-      <p
-        className={`mt-1 text-3xl font-bold tracking-tight ${
-          tone === "success"
-            ? "text-success"
-            : tone === "warning"
-              ? "text-destructive"
-              : ""
-        }`}
-      >
-        {value}
-      </p>
-    </div>
-  )
-}
-
-function Forbidden() {
-  const { t } = useTranslation()
-  return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-      <ShieldAlert
-        className="size-10 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <h2 className="mt-4 text-xl font-semibold">
-        {t("admin.forbiddenTitle")}
-      </h2>
-      <p className="mt-1 max-w-sm text-muted-foreground">
-        {t("admin.forbiddenBody")}
-      </p>
-    </div>
-  )
-}
-
-export function AnalyticsTab() {
-  const { t } = useTranslation()
-  const analytics = useAdminAnalytics()
-
-  if (isForbidden(analytics.error)) return <Forbidden />
-  if (analytics.isPending)
-    return (
-      <div className="grid gap-3">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
-        ))}
-      </div>
-    )
-  if (analytics.isError)
-    return (
-      <div role="alert" className="rounded-xl border bg-card p-6">
-        <h2 className="text-lg font-semibold">
-          {t("admin.analytics.loadError")}
-        </h2>
-        <Button
-          variant="outline"
-          className="mt-4"
-          onClick={() => analytics.refetch()}
-        >
-          {t("common.tryAgain")}
-        </Button>
-      </div>
-    )
-
-  const data = analytics.data
-  const metrics = buildDashboardMetrics(data)
-  const funnelMax = data.funnel[0]?.count || 1
-  const intentMax = Math.max(1, ...data.runIntents.map((i) => i.count))
-  const queryMax = Math.max(1, ...data.topQueries.map((q) => q.count))
-  const outcomeLabels = t("admin.analytics.outcomeLabels", {
-    returnObjects: true,
-  }) as Record<string, string>
-  const intentLabels = t("admin.analytics.intentLabels", {
-    returnObjects: true,
-  }) as Record<string, string>
-  const funnelStageLabels = t("admin.analytics.funnelStages", {
-    returnObjects: true,
-  }) as Record<string, string>
-
-  const insights: Array<{
-    icon: typeof TrendingDown
-    label: string
-    text: string
-  }> = []
-  if (data.totalPlans === 0) {
-    insights.push({
-      icon: Sparkles,
-      label: t("admin.analytics.insights.noneLabel"),
-      text: t("admin.analytics.insights.none"),
-    })
-  } else {
-    if (metrics.topQuery)
-      insights.push({
-        icon: Sparkles,
-        label: t("admin.analytics.insights.topQueryLabel"),
-        text: t("admin.analytics.insights.topQuery", {
-          text: metrics.topQuery.text,
-          count: metrics.topQuery.count,
-        }),
-      })
-    if (metrics.topGap)
-      insights.push({
-        icon: AlertTriangle,
-        label: t("admin.analytics.insights.topGapLabel"),
-        text: t("admin.analytics.insights.topGap", {
-          label: outcomeLabels[metrics.topGap.key] ?? metrics.topGap.key,
-          count: metrics.topGap.count,
-        }),
-      })
-    else
-      insights.push({
-        icon: CheckCircle2,
-        label: t("admin.analytics.insights.healthyGapsLabel"),
-        text: t("admin.analytics.insights.healthyGaps"),
-      })
-  }
-
-  return (
-    <div className="grid gap-5">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile
-          label={t("admin.analytics.kpis.totalPlans")}
-          value={String(data.totalPlans)}
-        />
-        <StatTile
-          label={t("admin.analytics.kpis.roadmapRate")}
-          value={`${metrics.roadmapRatePercent}%`}
-          tone={metrics.roadmapRatePercent >= 50 ? "success" : "default"}
-        />
-        <StatTile
-          label={t("admin.analytics.kpis.engagedRate")}
-          value={`${metrics.engagedRatePercent}%`}
-          tone={metrics.engagedRatePercent >= 40 ? "success" : "default"}
-        />
-        <StatTile
-          label={t("admin.analytics.kpis.sourceCoverage")}
-          value={`${metrics.sourceCoveragePercent}%`}
-          tone={metrics.sourceCoveragePercent >= 70 ? "success" : "default"}
-        />
-      </div>
-
-      <div className="rounded-xl border bg-card p-5">
-        <h2 className="text-lg font-semibold">
-          {t("admin.analytics.insightsTitle")}
-        </h2>
-        <ul className="mt-4 grid gap-3">
-          {insights.map((insight) => (
-            <li key={insight.label} className="flex items-start gap-3 text-sm">
-              <insight.icon
-                className="mt-0.5 size-4 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              <p>
-                <span className="font-semibold">{insight.label}:</span>{" "}
-                {insight.text}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="rounded-xl border bg-card p-5">
-        <h2 className="text-lg font-semibold">
-          {t("admin.analytics.funnelTitle")}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("admin.analytics.funnelHint")}
-        </p>
-        <div className="mt-5 grid gap-3">
-          {data.funnel.map((stage, index) => {
-            const previous = data.funnel[index - 1]
-            const dropOff =
-              previous && previous.count > 0 ? previous.count - stage.count : 0
-            return (
-              <div key={stage.key}>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">
-                    {funnelStageLabels[stage.key] ?? stage.label}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {stage.count}
-                    {index > 0 && dropOff > 0 && (
-                      <span className="ml-2 text-xs text-destructive">
-                        -{dropOff}
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary"
-                    style={{
-                      width: `${Math.max(2, (stage.count / funnelMax) * 100)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="min-w-0 rounded-xl border bg-card p-5">
-          <h2 className="text-lg font-semibold">
-            {t("admin.analytics.topQueriesTitle")}
-          </h2>
-          {data.topQueries.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              {t("admin.analytics.noData")}
-            </p>
-          ) : (
-            <ol className="mt-4 flex min-w-0 flex-col gap-3">
-              {data.topQueries.map((query) => (
-                <li key={query.text} className="min-w-0">
-                  <div className="flex items-start justify-between gap-3 text-sm">
-                    <span className="line-clamp-2 min-w-0 flex-1 leading-snug break-words">
-                      {query.text}
-                    </span>
-                    <span className="mt-0.5 shrink-0 text-xs text-muted-foreground">
-                      {query.count}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary/70"
-                      style={{
-                        width: `${Math.max(4, (query.count / queryMax) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-
-        <div className="min-w-0 rounded-xl border bg-card p-5">
-          <h2 className="text-lg font-semibold">
-            {t("admin.analytics.topKeywordsTitle")}
-          </h2>
-          {data.topKeywords.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              {t("admin.analytics.noData")}
-            </p>
-          ) : (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {data.topKeywords.map((keyword) => (
-                <Badge key={keyword.text} variant="outline" className="gap-1.5">
-                  {keyword.text}
-                  <span className="text-muted-foreground">{keyword.count}</span>
-                </Badge>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="rounded-xl border bg-card p-5">
-        <h2 className="text-lg font-semibold">
-          {t("admin.analytics.runIntentsTitle")}
-        </h2>
-        {data.runIntents.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            {t("admin.analytics.noData")}
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-2.5">
-            {data.runIntents.map((intent) => (
-              <div key={intent.key}>
-                <div className="flex items-center justify-between text-sm">
-                  <span>{intentLabels[intent.key] ?? intent.key}</span>
-                  <span className="text-muted-foreground">{intent.count}</span>
-                </div>
-                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-secondary-foreground/60"
-                    style={{
-                      width: `${Math.max(4, (intent.count / intentMax) * 100)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5">
-        <div className="flex items-center gap-2">
-          <AlertTriangle className="size-4 text-destructive" />
-          <h2 className="text-lg font-semibold">
-            {t("admin.analytics.contentGapsTitle")}
-          </h2>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("admin.analytics.contentGapsHint")}
-        </p>
-        {data.contentGaps.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            {t("admin.analytics.contentGapsEmpty")}
-          </p>
-        ) : (
-          <ul className="mt-4 flex flex-wrap gap-2">
-            {data.contentGaps.map((gap) => (
-              <li key={gap.key}>
-                <Badge variant="destructive" className="gap-1.5">
-                  {outcomeLabels[gap.key] ?? gap.key}
-                  <span>{gap.count}</span>
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   )
 }
@@ -487,11 +124,10 @@ function ContentTab() {
             <button
               key={value}
               onClick={() => setReviewed(value)}
-              className={`rounded-md px-3 py-1 text-sm font-medium transition-colors ${
-                reviewed === value
-                  ? "bg-background shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+              className={`rounded-md px-3 py-1 text-sm font-medium transition-colors ${reviewed === value
+                ? "bg-background shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+                }`}
             >
               {value === "all"
                 ? t("admin.filters.all")
