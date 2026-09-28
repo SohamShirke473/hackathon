@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { ArrowRight, Loader2, Pencil } from 'lucide-react';
+import { ArrowRight, Loader2, Mic, MicOff, Pencil } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button.tsx';
 import { Label } from '@/components/ui/label.tsx';
+import { useSpeechRecognition } from '@/hooks/use-speech-recognition.ts';
 import type { Plan, PlanIntake } from '@/lib/api/types.ts';
 
 export function ResearchBriefReview({
@@ -19,11 +21,18 @@ export function ResearchBriefReview({
   onSaveContext: (value: string) => Promise<unknown>;
   onBuild: () => Promise<unknown>;
 }) {
+  const { i18n } = useTranslation();
+  const speechLocale =
+    { en: 'en-US', hi: 'hi-IN', mr: 'mr-IN' }[i18n.language?.split('-')[0] ?? 'en'] ?? 'en-US';
   const [context, setContext] = useState(intake.additionalContext);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const busy = saving || submitting;
   const dirty = context !== intake.additionalContext;
+  const recognition = useSpeechRecognition(speechLocale, (transcript) => setContext(transcript));
+  const saveContext = async () => {
+    if (dirty) await onSaveContext(context);
+  };
   return (
     <form
       className="space-y-6"
@@ -32,7 +41,7 @@ export function ResearchBriefReview({
         setError(null);
         setSubmitting(true);
         try {
-          if (dirty) await onSaveContext(context);
+          await saveContext();
           await onBuild();
         } catch (e) {
           setError((e as Error).message);
@@ -72,7 +81,7 @@ export function ResearchBriefReview({
                     setError(null);
                     setSubmitting(true);
                     try {
-                      if (dirty) await onSaveContext(context);
+                      await saveContext();
                       onEdit(index);
                     } catch (e) {
                       setError((e as Error).message);
@@ -90,15 +99,36 @@ export function ResearchBriefReview({
       </section>
       <div className="space-y-2">
         <Label htmlFor="research-context">Anything to add or correct? (optional)</Label>
-        <textarea
-          id="research-context"
-          value={context}
-          onChange={(e) => setContext(e.target.value)}
-          maxLength={1000}
-          rows={3}
-          disabled={busy}
-          className="w-full rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-ring"
-        />
+        <div className="relative">
+          <textarea
+            id="research-context"
+            value={context}
+            onChange={(e) => setContext(e.target.value)}
+            maxLength={1000}
+            rows={3}
+            disabled={busy}
+            className="min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 pr-12 text-base focus-visible:outline-ring"
+          />
+          {recognition.supported && (
+            <Button
+              type="button"
+              variant={recognition.listening ? 'default' : 'ghost'}
+              size="icon"
+              className="absolute top-1.5 right-1.5 size-9"
+              disabled={busy}
+              aria-pressed={recognition.listening}
+              aria-label={recognition.listening ? 'Stop voice input' : 'Start voice input'}
+              onClick={() => (recognition.listening ? recognition.stop() : recognition.start())}
+            >
+              {recognition.listening ? <MicOff className="animate-pulse" /> : <Mic />}
+            </Button>
+          )}
+        </div>
+        {recognition.error && (
+          <p role="alert" className="text-sm text-destructive">
+            Voice input failed ({recognition.error}).
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           Keep it brief. Don’t include identity numbers, passwords or your home address.
         </p>
@@ -110,7 +140,7 @@ export function ResearchBriefReview({
             setError(null);
             setSubmitting(true);
             try {
-              await onSaveContext(context);
+              await saveContext();
             } catch (e) {
               setError((e as Error).message);
             } finally {

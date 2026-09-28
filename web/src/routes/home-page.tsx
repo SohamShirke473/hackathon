@@ -6,6 +6,8 @@ import {
   Clock,
   Loader2,
   Map,
+  Mic,
+  MicOff,
   Search,
   Sparkles,
   ShieldCheck,
@@ -20,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useCreatePlan, usePlans } from "@/features/plans/hooks.ts";
 import { timeAgo } from "@/features/plans/plan-view.ts";
 import type { PlanSummary } from "@/lib/api/types.ts";
+import { useSpeechRecognition } from "@/hooks/use-speech-recognition.ts";
 import homeHeroSection from "@/assets/home_hero_section.png";
 
 const STEPS = [
@@ -125,13 +128,21 @@ function ContinueWorkingSection() {
 }
 
 export function HomePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const speechLocale =
+    { en: "en-US", hi: "hi-IN", mr: "mr-IN" }[
+      i18n.language?.split("-")[0] ?? "en"
+    ] ?? "en-US";
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Same Idempotency-Key when retrying the same input; a new one when the input changes.
   const attempt = useRef<{ key: string; input: string } | null>(null);
   const createPlan = useCreatePlan();
   const navigate = useNavigate();
+  const recognition = useSpeechRecognition(speechLocale, (transcript) => {
+    setQuery(transcript);
+    setError(null);
+  });
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -184,7 +195,7 @@ export function HomePage() {
       <section className="mt-8">
         <h2 className="text-sm font-semibold">{t("home.searchQuestion")}</h2>
         <form onSubmit={handleSubmit} noValidate className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <div className="relative flex-1">
+          <div className="relative flex min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
@@ -195,8 +206,26 @@ export function HomePage() {
               placeholder={t("home.searchPlaceholder")}
               aria-label={t("home.searchQuestion")}
               aria-invalid={Boolean(error) || undefined}
-              className="h-12 pl-10 text-base"
+              className="h-12 pr-12 pl-10 text-base"
             />
+            {recognition.supported && (
+              <Button
+                type="button"
+                variant={recognition.listening ? "default" : "ghost"}
+                size="icon"
+                className="absolute top-1/2 right-1.5 size-9 -translate-y-1/2"
+                disabled={createPlan.isPending}
+                aria-pressed={recognition.listening}
+                aria-label={
+                  recognition.listening ? "Stop voice input" : "Start voice input"
+                }
+                onClick={() =>
+                  recognition.listening ? recognition.stop() : recognition.start()
+                }
+              >
+                {recognition.listening ? <MicOff className="animate-pulse" /> : <Mic />}
+              </Button>
+            )}
           </div>
           <Button type="submit" disabled={createPlan.isPending} className="h-12 gap-1.5 px-5 text-base sm:w-auto">
             {createPlan.isPending && <Loader2 className="animate-spin" />}
@@ -204,9 +233,9 @@ export function HomePage() {
             <ArrowRight className="h-4 w-4" />
           </Button>
         </form>
-        {error ? (
+        {error || recognition.error ? (
           <p role="alert" className="mt-2 text-sm font-medium text-destructive">
-            {error}
+            {error ?? `Voice input failed (${recognition.error}).`}
           </p>
         ) : (
           <p className="mt-2 text-xs text-muted-foreground">{t("home.exampleHint")}</p>

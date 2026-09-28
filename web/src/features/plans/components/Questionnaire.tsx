@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, ExternalLink, Loader2, Mic, MicOff } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
@@ -9,6 +9,8 @@ import { Progress } from '@/components/ui/progress.tsx';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group.tsx';
 import { cn } from '@/lib/utils.ts';
 import type { AnswerValue, Evidence, Question } from '@/lib/api/types.ts';
+import { useSpeechRecognition } from '@/hooks/use-speech-recognition.ts';
+import { useTranslation } from 'react-i18next';
 
 interface QuestionnaireProps {
   questions: Question[];
@@ -206,6 +208,11 @@ export function AnswerInput({
   value: AnswerValue;
   onChange: (value: AnswerValue) => void;
 }) {
+  const { i18n } = useTranslation();
+  const speechLocale =
+    { en: 'en-US', hi: 'hi-IN', mr: 'mr-IN' }[i18n.language?.split('-')[0] ?? 'en'] ?? 'en-US';
+  const recognition = useSpeechRecognition(speechLocale, (transcript) => onChange(transcript));
+
   if (question.type === 'boolean' || question.type === 'choice') {
     const options =
       question.type === 'boolean'
@@ -248,22 +255,43 @@ export function AnswerInput({
   }
 
   const id = `${question.id}-input`;
+  const isText = question.type === 'text';
   return (
     <div className="space-y-2">
       <Label htmlFor={id} className="text-sm">
         Your answer
       </Label>
-      <Input
-        id={id}
-        type={question.type === 'number' ? 'number' : 'text'}
-        maxLength={1000}
-        inputMode={question.type === 'number' ? 'decimal' : undefined}
-        value={value === null ? '' : String(value)}
-        onChange={(e) =>
-          onChange(e.target.value === '' ? null : question.type === 'number' ? Number(e.target.value) : e.target.value)
-        }
-        className="h-12 text-base"
-      />
+      <div className="relative">
+        <Input
+          id={id}
+          type={question.type === 'number' ? 'number' : 'text'}
+          maxLength={1000}
+          inputMode={question.type === 'number' ? 'decimal' : undefined}
+          value={value === null ? '' : String(value)}
+          onChange={(e) =>
+            onChange(e.target.value === '' ? null : question.type === 'number' ? Number(e.target.value) : e.target.value)
+          }
+          className={cn('h-12 text-base', isText && recognition.supported && 'pr-12')}
+        />
+        {isText && recognition.supported && (
+          <Button
+            type="button"
+            variant={recognition.listening ? 'default' : 'ghost'}
+            size="icon"
+            className="absolute top-1/2 right-1.5 size-9 -translate-y-1/2"
+            aria-pressed={recognition.listening}
+            aria-label={recognition.listening ? 'Stop voice input' : 'Start voice input'}
+            onClick={() => (recognition.listening ? recognition.stop() : recognition.start())}
+          >
+            {recognition.listening ? <MicOff className="animate-pulse" /> : <Mic />}
+          </Button>
+        )}
+      </div>
+      {isText && recognition.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Voice input failed ({recognition.error}).
+        </p>
+      )}
     </div>
   );
 }
