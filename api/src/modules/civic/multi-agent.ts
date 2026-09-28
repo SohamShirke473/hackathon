@@ -236,7 +236,7 @@ export async function multiAgentWorkflow(
         if (collected.state.notice) answer += `\n\n**Research limit:** ${collected.state.notice}`;
         await service.progress(planId, runId, "validating");
         const verification = await call(`final-verify:${attempt}`, "verify", {
-          task: "Check EVERY factual claim, requirement, exception, fee, timeline and dependency against the cited passages, including the final answer and unknowns. Enforce the confirmed user context: do not present steps for other application stages or categories as current next actions. Reject unsupported or inapplicable claims, invented URLs, and obligations inferred from menus or directories. Reports are not evidence. This is source grounding, not official verification.",
+          task: "Check EVERY factual claim, requirement, exception, fee, timeline and dependency against the cited passages, including the final answer and unknowns. For a roadmap, each step must be a concrete applicant action or decision milestone, not a resource summary, website title, or generic instruction to review a source. Check that dependencies point from prerequisite to dependent and that distinct actions have not been duplicated by source. Enforce the confirmed user context: do not present steps for other application stages or categories as current next actions. Reject unsupported or inapplicable claims, invented URLs, and obligations inferred from menus or directories. Reports are not evidence. This is source grounding, not official verification.",
           request: context.request, confirmedContext: context.brief, answer, evidence,
         }, true);
         const verdict = verdictSchema.parse(verification.calls.find(c => c.name === "verify")?.input);

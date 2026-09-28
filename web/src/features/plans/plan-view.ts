@@ -24,6 +24,7 @@ import type {
   RequirementNode,
   StepNode,
 } from '@/lib/api/types.ts';
+import { completionChecks, type CompletionCheck } from '../../../../api/src/modules/civic/completion.ts';
 
 export type StepStatusKey = 'done' | 'ready' | 'prepare' | 'blocked' | 'unknown' | 'notNeeded';
 
@@ -98,8 +99,8 @@ export function stepStatus(evaluated: EvaluatedStep | undefined): StepStatus {
 }
 
 /** Completion records personal progress; source extracts are not procedure tasks. */
-export function canCompleteStep(step: StepNode, evaluated: EvaluatedStep | undefined, sourceReview = false): boolean {
-  return !sourceReview && step.actionable && evaluated?.applicability === 'applicable' && evaluated.readiness === 'ready' && evaluated.trafficLight === 'READY';
+export function canCompleteStep(step: StepNode, view: PlanView): boolean {
+  return view.completion.get(step.id)?.canComplete ?? false;
 }
 
 export const STATUS_LEGEND = (['ready', 'prepare', 'blocked', 'unknown', 'done', 'notNeeded'] as const).map((key) => ({
@@ -108,6 +109,8 @@ export const STATUS_LEGEND = (['ready', 'prepare', 'blocked', 'unknown', 'done',
 }));
 
 export interface PlanView {
+  completion: Map<string, CompletionCheck>;
+  recordedCompletionIds: Set<string>;
   steps: StepNode[];
   stepNumber: Map<string, number>;
   evaluated: Map<string, EvaluatedStep>;
@@ -121,6 +124,7 @@ export interface PlanView {
 }
 
 export function buildPlanView(graph: Graph): PlanView {
+  const completion = completionChecks(graph);
   // The UI supplies numbering; discard model-added prefixes such as "2)" or "Step 2:".
   const displayNodes = graph.nodes.map((node) => node.kind === 'step'
     ? { ...node, title: node.title.replace(/^(?:step\s+)?\d+\s*[.):-]\s*/i, '').trim() || node.title }
@@ -140,10 +144,28 @@ export function buildPlanView(graph: Graph): PlanView {
     }
   }
 
+  // Stable dependency order keeps map and checklist numbers aligned even when
+  // model output or saved nodes arrive out of order. Siblings retain input order;
+  // their numbering does not assert an additional dependency or independence.
+  const remaining = new Set(steps.map(s => s.id));
+  const ordered: StepNode[] = [];
+  while (remaining.size) {
+    const layer = steps.filter(s => remaining.has(s.id)
+      && (prerequisites.get(s.id) ?? []).every(id => !remaining.has(id)));
+    // Invalid legacy cycles must not hide tasks or hang the UI.
+    if (!layer.length) {
+      ordered.push(...steps.filter(s => remaining.has(s.id)));
+      break;
+    }
+    for (const step of layer) { ordered.push(step); remaining.delete(step.id); }
+  }
+
   return {
-    steps,
-    stepNumber: new Map(steps.map((s, i) => [s.id, i + 1])),
-    evaluated: new Map(graph.evaluation.steps.map((e) => [e.stepId, e])),
+    completion,
+    recordedCompletionIds: new Set(graph.state.completedStepIds),
+    steps: ordered,
+    stepNumber: new Map(ordered.map((s, i) => [s.id, i + 1])),
+    evaluated: new Map(graph.evaluation.steps.map((e) => [e.stepId, { ...e, completed: completion.get(e.stepId)?.completed ?? false }])),
     nodeById,
     evidenceById: new Map(graph.evidence.map((e) => [e.id, e])),
     prerequisites,

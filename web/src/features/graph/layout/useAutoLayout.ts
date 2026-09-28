@@ -12,6 +12,7 @@ export interface LayoutOptions {
   nodeHeight?: number
   rankSep?: number // Distance between successive ranks
   nodeSep?: number // Distance between sibling nodes in the same rank
+  orderSiblings?: boolean // Keep numbered siblings in their display order
 }
 
 export function computeGraphLayout<N extends Node, E extends Edge>(
@@ -25,6 +26,7 @@ export function computeGraphLayout<N extends Node, E extends Edge>(
     nodeHeight = 180,
     rankSep = 110,
     nodeSep = 60,
+    orderSiblings = false,
   } = options
 
   if (nodes.length === 0) {
@@ -90,6 +92,24 @@ export function computeGraphLayout<N extends Node, E extends Edge>(
     }
   })
 
+  // Dagre may reverse a rank to reduce crossings. For a numbered checklist,
+  // preserve the input order within each rank without inventing any edges.
+  if (orderSiblings) {
+    const ranks = new Map<number, typeof layoutedNodes>();
+    for (const node of layoutedNodes) {
+      const rank = isHorizontal ? node.position.x : node.position.y;
+      ranks.set(rank, [...(ranks.get(rank) ?? []), node]);
+    }
+    for (const siblings of ranks.values()) {
+      let cursor = Math.min(...siblings.map(node => isHorizontal ? node.position.y : node.position.x));
+      for (const node of siblings) {
+        if (isHorizontal) node.position.y = cursor;
+        else node.position.x = cursor;
+        cursor += (isHorizontal ? node.measured?.height ?? nodeHeight : node.measured?.width ?? nodeWidth) + nodeSep;
+      }
+    }
+  }
+
   return { nodes: layoutedNodes, edges }
 }
 
@@ -98,7 +118,7 @@ export function useAutoLayout<N extends Node, E extends Edge>(
   edges: E[],
   options: LayoutOptions = {}
 ) {
-  const { direction, nodeWidth, nodeHeight, rankSep, nodeSep } = options
+  const { direction, nodeWidth, nodeHeight, rankSep, nodeSep, orderSiblings } = options
   return useMemo(
     () =>
       computeGraphLayout(nodes, edges, {
@@ -107,7 +127,8 @@ export function useAutoLayout<N extends Node, E extends Edge>(
         nodeHeight,
         rankSep,
         nodeSep,
+        orderSiblings,
       }),
-    [nodes, edges, direction, nodeWidth, nodeHeight, rankSep, nodeSep]
+    [nodes, edges, direction, nodeWidth, nodeHeight, rankSep, nodeSep, orderSiblings]
   )
 }

@@ -71,7 +71,9 @@ export function StepDetails({
   const evidence = step.evidenceIds
     .map((id) => view.evidenceById.get(id))
     .filter((e) => e !== undefined)
-  const missingSteps = (evaluated?.unmetGroups ?? [])
+  const completion = view.completion.get(stepId)
+  const recorded = view.recordedCompletionIds.has(stepId)
+  const missingSteps = (completion?.blockedGroups ?? [])
     .flatMap((g) => g.missingNodeIds)
     .filter(
       (id, i, all) =>
@@ -83,8 +85,8 @@ export function StepDetails({
     .flatMap((p) => p.stepIds)
     .filter((id) => id !== stepId)
   const inconsistent =
-    evaluated?.completed && evaluated.trafficLight === "BLOCKED"
-  const canComplete = canCompleteStep(step, evaluated, sourceReview)
+    recorded && !completion?.completed
+  const canComplete = canCompleteStep(step, view)
 
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-5 [overflow-wrap:anywhere]">
@@ -124,24 +126,20 @@ export function StepDetails({
       {/* Blocker / next action */}
       {inconsistent && (
         <Callout tone="warning" title="Check your progress">
-          You marked this step complete, but an earlier step it needs is not
-          complete yet.
+          Your earlier completion is saved, but this step will count as done
+          only after its prerequisites and applicability are satisfied.
         </Callout>
       )}
-      {!sourceReview && status.key === "blocked" && (
-        <Callout tone="blocked" title="Blocked">
-          <p>
-            {missingSteps.length
-              ? "Complete "
-              : "Gather the required documents below"}
-            {missingSteps.map((id, i) => (
-              <span key={id}>
-                {i > 0 && " and "}
-                <strong>{view.nodeById.get(id)?.title}</strong>
-              </span>
-            ))}{" "}
-            before continuing.
-          </p>
+      {!sourceReview && !!completion?.blockedGroups.length && (
+        <Callout tone="blocked" title="Complete prerequisites first">
+          {completion.blockedGroups.map(group => (
+            <p key={group.id} className="mt-1">
+              {group.mode === "any" ? "Complete or provide one of: " : "Complete or provide: "}
+              {group.missingNodeIds.map(id => view.nodeById.get(id)?.kind === "step"
+                ? `Step ${view.stepNumber.get(id)} — ${view.nodeById.get(id)?.title}`
+                : view.nodeById.get(id)?.title ?? id).join("; ")}.
+            </p>
+          ))}
           <div className="mt-3 flex flex-col gap-2">
             {missingSteps.map((id) => (
               <Button
@@ -164,7 +162,7 @@ export function StepDetails({
           rule or count as completing an application step.
         </Callout>
       )}
-      {!sourceReview && status.key === "unknown" && (
+      {!sourceReview && (status.key === "unknown" || (evaluated?.completed && evaluated.trafficLight === "UNKNOWN")) && (
         <Callout
           tone="warning"
           title={question ? "Answer needed" : "Needs verification"}
@@ -201,8 +199,8 @@ export function StepDetails({
       {!sourceReview && status.key === "prepare" && (
         <Callout tone="primary" title="Complete prerequisites first">
           <p>
-            An earlier step can be started now. Complete the prerequisites
-            before marking this step done.
+            An earlier step can be started now. Review the prerequisites
+            before marking this task complete.
           </p>
           {(evaluated?.preparationActionIds ?? []).map((id) => (
             <Button
@@ -224,7 +222,7 @@ export function StepDetails({
       )}
 
       {/* Primary action */}
-      {!sourceReview && status.key === "done" ? (
+      {!sourceReview && recorded ? (
         <Button
           variant="outline"
           className="h-11 w-full"
@@ -233,7 +231,7 @@ export function StepDetails({
             onUpdate({ type: "set_step_completed", stepId, completed: false })
           }
         >
-          <Undo2 /> Mark as not done
+          <Undo2 /> {inconsistent ? "Clear recorded completion" : "Mark as not done"}
         </Button>
       ) : !sourceReview && status.key !== "notNeeded" ? (
         <Button
@@ -252,11 +250,14 @@ export function StepDetails({
             ? "Records that you completed this task; it does not verify the official requirements."
             : question
               ? "Answer the outstanding question to check whether this step applies."
-              : status.key === "unknown"
-                ? "Completion is unavailable because the requirements are still unverified."
-                : !step.actionable
-                  ? "This card is informational and cannot be marked complete."
-                  : "Finish the missing prerequisites or documents before completing this step."}
+              : completion?.blockedGroups.length
+                ? "Complete the prerequisites listed above before marking this step complete."
+                : "Confirm whether this step applies before recording completion."}
+        </p>
+      )}
+      {!sourceReview && status.key === "done" && (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          Marked complete by you. Source checks and prerequisite checks are separate.
         </p>
       )}
 

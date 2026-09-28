@@ -19,6 +19,7 @@ import type {
   Warning,
   Why,
 } from '../types.ts';
+import { completionChecks } from '../../../../../api/src/modules/civic/completion.ts';
 
 type ConditionResult = 'true' | 'false' | 'unknown';
 
@@ -53,7 +54,8 @@ export function evaluateGraph(graph: Omit<Graph, 'state' | 'evaluation'>, state:
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
   const steps = graph.nodes.filter((n): n is StepNode => n.kind === 'step');
   const declared = new Set(state.declaredRequirementIds);
-  const completedIds = new Set(state.completedStepIds);
+  const completion = completionChecks({ ...graph, state, evaluation: { warnings: [] } });
+  const completedIds = new Set([...completion].filter(([, result]) => result.completed).map(([id]) => id));
   const title = (id: string) => nodes.get(id)?.title ?? id;
 
   const results = new Map<string, EvaluatedStep>();
@@ -150,7 +152,7 @@ export function evaluateGraph(graph: Omit<Graph, 'state' | 'evaluation'>, state:
     return r;
   }
 
-  const evaluated = steps.map(evaluateStep);
+  const evaluated = steps.map(evaluateStep).map(step => ({ ...step, completed: completion.get(step.stepId)?.completed ?? false }));
 
   const warnings: Warning[] = [];
   for (const r of evaluated) {

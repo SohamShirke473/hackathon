@@ -633,6 +633,47 @@ test("text-only replies become a nudge instead of a crashed run", async () => {
   assert.ok(calls > 1);
 });
 
+test("unverified procedure tasks persist personal completion without granting verified readiness", async () => {
+  const { findingsGraph } = await import("../src/modules/civic/findings.ts");
+  const service = new CivicService(new MemoryStore());
+  const plan = await preparedPlan(service);
+  const citation = { sourceId: source.id, excerpt: source.markdown };
+  const graph = findingsGraph(plan, { summary: "Synthetic completion test",
+    steps: [{ title: "Collect the sample record", description: "Synthetic task.", citation },
+      { title: "Submit the sample record", description: "Synthetic dependent task.", citation }],
+    dependencies: [{ before: 0, after: 1, citation }], unknowns: [] }, [source]);
+  await service.change("alice", plan.id, r => { r.plan.graphJson = evaluate(graph); r.plan.state = "ready"; });
+  const stepId = graph.nodes[0].id;
+  const nextId = graph.nodes[1].id;
+  await assert.rejects(service.state("alice", plan.id, { requestId: id(), expectedRevision: plan.revision,
+    operation: { type: "set_step_completed", stepId: nextId, completed: true } }),
+    (error: unknown) => (error as { code: string }).code === "PREREQUISITES_INCOMPLETE");
+  const saved = await service.state("alice", plan.id, { requestId: id(), expectedRevision: plan.revision,
+    operation: { type: "set_step_completed", stepId, completed: true } });
+  assert.ok(saved.graphJson.state.completedStepIds.includes(stepId));
+  assert.equal(saved.graphJson.evaluation.progress.completed, 1);
+  assert.equal(saved.graphJson.evaluation.progress.percent, 50);
+  assert.ok(saved.graphJson.evaluation.progress.provisional);
+  assert.ok(saved.graphJson.evaluation.steps.every(s => s.readiness === "needs_information"));
+  assert.equal(saved.graphJson.evaluation.nextActionIds.length, 0);
+  assert.deepEqual(saved.graphJson.evidence, graph.evidence);
+  const both = await service.state("alice", plan.id, { requestId: id(), expectedRevision: saved.revision,
+    operation: { type: "set_step_completed", stepId: nextId, completed: true } });
+  assert.equal(both.graphJson.evaluation.progress.completed, 2);
+  const reversed = await service.state("alice", plan.id, { requestId: id(), expectedRevision: both.revision,
+    operation: { type: "set_step_completed", stepId, completed: false } });
+  assert.equal(reversed.graphJson.evaluation.progress.completed, 0);
+  assert.ok(reversed.graphJson.state.completedStepIds.includes(nextId));
+  assert.equal(reversed.graphJson.evaluation.steps.find(s => s.stepId === nextId)?.completed, false);
+  // Simulate a legacy snapshot whose stored evaluation still says everything
+  // is done, even though its prerequisite declaration is absent.
+  await service.change("alice", plan.id, record => {
+    record.plan.graphJson.evaluation.steps.forEach(step => { step.completed = true; });
+    record.plan.graphJson.evaluation.progress.completed = 2;
+  });
+  assert.equal((await service.get("alice", plan.id)).plan.graphJson.evaluation.progress.completed, 0);
+});
+
 test("source-review cards cannot be completed as application tasks", async () => {
   const { sourceReviewGraph } = await import("../src/modules/civic/findings.ts");
   const service = new CivicService(new MemoryStore());

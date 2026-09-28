@@ -549,6 +549,19 @@ test("compact findings retain exact-cited steps and omit fabricated quotations a
   assert.equal(sourceReviewGraph(plan, []), null);
 });
 
+test("no supported actions is a valid model response but cannot become a procedure graph", async () => {
+  const { findingsSchema } = await import("../src/modules/civic/findings.ts");
+  const findings = findingsSchema.parse({ summary: "Only resource information was available.",
+    steps: [], dependencies: [], unknowns: ["Applicant actions could not be established."] });
+  const service = new CivicService(new MemoryStore());
+  const { plan } = await prepare(service, { questions: [] });
+  assert.throws(() => findingsGraph(plan, findings, [findingSource()]), /No findings have exact source quotations/);
+  const fallback = sourceReviewGraph(plan, [findingSource()])!;
+  assert.ok(fallback.evaluation.warnings.some(w => w.code === "SOURCE_REVIEW_ONLY"));
+  assert.equal(fallback.edges.length, 0);
+  assert.ok(fallback.nodes.every(n => n.kind === "step" && !n.actionable));
+});
+
 test("partial findings send only retained claims to verification and the final result", async () => {
   const service = new CivicService(new MemoryStore());
   let { plan } = await prepare(service, { questions: [] });

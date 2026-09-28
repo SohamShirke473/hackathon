@@ -12,7 +12,6 @@ import {
   BackgroundVariant,
   Controls,
   MarkerType,
-  Panel,
   ReactFlow,
   useNodesInitialized,
   useReactFlow,
@@ -46,6 +45,7 @@ const LAYOUT = {
   nodeHeight: 156,
   rankSep: 72,
   nodeSep: 40,
+  orderSiblings: true,
 } as const
 
 interface RoadmapGraphProps {
@@ -164,8 +164,8 @@ export function RoadmapGraph({
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: edgeColor(data),
-          width: 16,
-          height: 16,
+          width: 20,
+          height: 20,
         },
       })
     }
@@ -204,7 +204,7 @@ export function RoadmapGraph({
         }}
         deleteKeyCode={null}
         fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+        fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
         minZoom={0.1}
         maxZoom={4}
         zoomOnScroll={false}
@@ -226,16 +226,9 @@ export function RoadmapGraph({
         <Controls
           showInteractive={false}
           position="top-right"
-          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+          fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
           className="[&>button]:!h-11 [&>button]:!w-11"
         />
-        <Panel
-          position="bottom-left"
-          className="max-w-[75%] rounded-md border bg-card/95 px-2 py-1 text-xs text-muted-foreground"
-        >
-          Click a card for details. Drag its grip to move it. Drag empty space
-          to pan; + / − to zoom.
-        </Panel>
       </ReactFlow>
     </div>
   )
@@ -255,7 +248,7 @@ function FitCanvas({
     const fit = () => {
       clearTimeout(timer)
       timer = setTimeout(
-        () => void fitView({ padding: 0.22, maxZoom: 1, duration: 180 }),
+        () => void fitView({ padding: 0.12, maxZoom: 1, duration: 180 }),
         80
       )
     }

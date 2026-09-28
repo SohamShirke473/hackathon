@@ -51,7 +51,7 @@ export const StepNode = memo(function StepNode({
           "min-h-[156px] w-[260px] overflow-hidden rounded-xl border-2 bg-card text-card-foreground shadow-sm transition-shadow",
           status.border,
           selected && "shadow-md ring-3 ring-primary/60",
-          dimmed && "opacity-45"
+          dimmed && "opacity-75"
         )}
       >
         <div

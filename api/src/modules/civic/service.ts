@@ -16,6 +16,7 @@ import type {
 } from "./contracts.ts";
 import { CivicError, conflict, emptyGraph, fingerprint, id, now, parse } from "./domain.ts";
 import { evaluate, validateGraph, type ExtractedSource } from "./graph.ts";
+import { completionChecks } from "./completion.ts";
 import type { RecordState, RunRecord, Store } from "./store.ts";
 import {
   answerMatches,
@@ -52,6 +53,8 @@ export class CivicService {
     if (!record || record.owner !== owner || record.deleted)
       throw new CivicError(404, "NOT_FOUND", "Plan not found");
     record.plan.intake ??= null;
+    // Re-evaluate old saved declarations without erasing them or a migration.
+    record.plan.graphJson = evaluate(record.plan.graphJson);
     return record;
   }
   async change<T>(owner: string, planId: string, fn: (record: RecordState) => T): Promise<T> {
@@ -232,6 +235,8 @@ export class CivicService {
           throw new CivicError(400, "VALIDATION_ERROR", "Unknown step");
         if (operation.completed && graph.evaluation.warnings.some(w => w.code === "SOURCE_REVIEW_ONLY"))
           throw new CivicError(400, "SOURCE_REVIEW_ONLY", "Source extracts are not application steps and cannot be marked complete");
+        if (operation.completed && !completionChecks(graph).get(operation.stepId)?.canComplete)
+          throw new CivicError(409, "PREREQUISITES_INCOMPLETE", "Complete the required earlier steps, supply required documents, and resolve applicability questions before marking this step complete.");
         graph.state.completedStepIds = toggle(
           graph.state.completedStepIds,
           operation.stepId,

@@ -164,7 +164,7 @@ export function NextActions({
 
       <p className="rounded-lg border border-dashed p-3 text-xs leading-relaxed text-muted-foreground">
         {sourceReview
-          ? "Source cards can be read and moved, but cannot be marked as completed application steps."
+          ? "Select a source to inspect its evidence. Sources cannot be marked as completed application steps."
           : "Select a card for documents, sources and completion controls. Moving cards changes only their display, not the procedure."}
       </p>
     </div>

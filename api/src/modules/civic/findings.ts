@@ -52,7 +52,6 @@ export const findingsSchema = z.object({
         supportingCitations: z.array(citation).max(3).optional(),
       }),
     )
-    .min(1)
     .max(12),
   // Relations must have their own quotation; array order never implies a dependency.
   dependencies: z
@@ -74,6 +73,9 @@ export function retainValidFindings(input: unknown): Findings {
     indexMap.set(index, indexMap.size);
     return [parsed.data];
   });
+  // An explicit, well-formed empty result is allowed above. Malformed entries
+  // are still errors when nothing can be salvaged, rather than a silent success.
+  if (!steps.length) throw new CivicError(400, "INVALID_GRAPH", "No valid finding entries remain");
   const dependencies = (Array.isArray(raw.dependencies) ? raw.dependencies : []).flatMap(value => {
     const parsed = findingsSchema.shape.dependencies.element.safeParse(value);
     if (!parsed.success || !indexMap.has(parsed.data.before) || !indexMap.has(parsed.data.after)) return [];

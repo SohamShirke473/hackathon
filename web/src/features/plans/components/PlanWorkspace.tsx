@@ -141,7 +141,7 @@ export function PlanWorkspace({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PlanChat planId={plan.id} graph={graph} />
-          <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)}>
+          {!sourceReview && <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)}>
             <TabsList className="h-11" aria-label="How to show the steps">
               <TabsTrigger value="map" className="px-3">
                 <Network /> Map
@@ -150,7 +150,7 @@ export function PlanWorkspace({
                 <ListChecks /> Checklist
               </TabsTrigger>
             </TabsList>
-          </Tabs>
+          </Tabs>}
         </div>
       </header>
 
@@ -247,18 +247,28 @@ export function PlanWorkspace({
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section
-          aria-label={mode === "map" ? "Steps map" : "Steps checklist"}
+          aria-label={sourceReview ? "Research sources" : mode === "map" ? "Steps map" : "Steps checklist"}
           className="flex min-w-0 flex-col gap-2"
         >
           <div className="mb-1 flex items-center justify-between gap-3">
             <h2 className="font-semibold">
-              {sourceReview ? "Explore your sources" : "Explore your steps"}
+              {sourceReview ? "Research sources" : "Your step-by-step roadmap"}
             </h2>
             <span className="text-xs text-muted-foreground">
               Select a card to inspect
             </span>
           </div>
-          {mode === "map" ? (
+          {!sourceReview && (
+            <div className="mb-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+              <p className="text-xs font-semibold tracking-wide text-primary uppercase">Start · Your goal</p>
+              <p className="mt-1 font-semibold">{plan.title}</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Follow the arrows from prerequisites to the actions they unlock.
+                Numbers help you find steps; they do not add requirements. Unconnected steps have no confirmed order.
+              </p>
+            </div>
+          )}
+          {!sourceReview && mode === "map" ? (
             <>
               <div className="h-[min(65svh,640px)] min-h-[420px]">
                 <RoadmapGraph
@@ -269,7 +279,10 @@ export function PlanWorkspace({
                   onSelectStep={selectStep}
                 />
               </div>
-              {!sourceReview && <Legend />}
+              <Legend />
+              <p className="px-1 text-xs text-muted-foreground">
+                Select a step for details. Drag its grip to reposition it, drag empty space to pan, and use + / − to zoom.
+              </p>
             </>
           ) : (
             <div>
@@ -288,7 +301,7 @@ export function PlanWorkspace({
         {/* Details remain in page flow, beside the map or below it on small screens. */}
         <aside
           ref={detailsRef}
-          aria-label={selectedStepId ? "Step details" : "Next actions"}
+          aria-label={sourceReview ? "Source details" : selectedStepId ? "Step details" : "Next actions"}
           className="min-w-0 scroll-mt-28 rounded-2xl border bg-card p-5 shadow-sm"
         >
           {details ?? nextActions}
@@ -331,6 +344,9 @@ function Legend() {
           {label}
         </li>
       ))}
+      <li className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true">→</span> Prerequisite to next action
+      </li>
       <li className="inline-flex items-center gap-1.5">
         <svg width="20" height="6" aria-hidden="true">
           <line

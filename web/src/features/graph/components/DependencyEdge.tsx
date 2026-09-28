@@ -26,9 +26,9 @@ export const DependencyEdge = memo(function DependencyEdge({
       markerEnd={markerEnd}
       style={{
         stroke: edgeColor(data),
-        strokeWidth: data?.highlighted ? 2.5 : 1.75,
+        strokeWidth: data?.highlighted ? 3 : 2.25,
         strokeDasharray: data?.conditional ? '6 5' : undefined,
-        opacity: data?.dimmed ? 0.2 : 1,
+        opacity: data?.dimmed ? 0.5 : 1,
         transition: 'opacity 150ms',
       }}
     />

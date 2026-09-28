@@ -10,6 +10,7 @@ import type {
   StepNode,
 } from "./contracts.ts";
 import { CivicError, fingerprint, parse, unknownWhy } from "./domain.ts";
+import { completionChecks } from "./completion.ts";
 
 export type ExtractedSource = Source & { markdown: string; versionId: string };
 const textKey = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -149,6 +150,7 @@ export function validateGraph(input: unknown, sources?: ExtractedSource[]): Grap
 export function evaluate(g: Graph): Graph {
   const result = structuredClone(g);
   const state = result.state;
+  const completion = completionChecks(result);
   const nodes = new Map(result.nodes.map((n) => [n.id, n]));
   const calculated = new Map<string, EvaluatedStep>();
   const supported = (ids: string[]) =>
@@ -187,7 +189,7 @@ export function evaluate(g: Graph): Graph {
     const n = nodes.get(id);
     if (!n || n.kind !== "step") throw new Error("Invalid step reference");
     const active = condition(n.conditionId);
-    const completed = state.completedStepIds.includes(id);
+    const completed = completion.get(id)?.completed ?? false;
     const entry: EvaluatedStep = {
       stepId: id,
       applicability: active === null ? "unknown" : active ? "applicable" : "not_applicable",
@@ -279,7 +281,8 @@ export function evaluate(g: Graph): Graph {
   }
   result.evaluation.steps = result.nodes.filter((n) => n.kind === "step").map((n) => step(n.id));
   const applicable = result.evaluation.steps.filter((s) => s.applicability === "applicable");
-  const completed = applicable.filter((s) => s.completed && s.readiness === "ready").length;
+  // Only declarations whose prerequisite chain is satisfied count as done.
+  const completed = applicable.filter((s) => s.completed).length;
   result.evaluation.nextActionIds = applicable
     .filter(
       (s) =>
@@ -309,10 +312,10 @@ export function evaluate(g: Graph): Graph {
   };
   result.evaluation.warnings = result.evaluation.warnings.filter((w) => w.code !== "COMPLETION_INCONSISTENT");
   for (const s of result.evaluation.steps)
-    if (s.completed && (s.readiness !== "ready" || s.applicability !== "applicable"))
+    if (state.completedStepIds.includes(s.stepId) && !s.completed)
       result.evaluation.warnings.push({
         code: "COMPLETION_INCONSISTENT",
-        message: "Self-reported completion retained, but prerequisites or applicability changed.",
+        message: "A recorded completion is waiting for its required prerequisites or applicability answers. It is not counted as done.",
         nodeIds: [s.stepId],
         evidenceIds: [],
       });

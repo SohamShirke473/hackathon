@@ -25,15 +25,15 @@ export function StepChecklist({
   sourceReview = false,
 }: StepChecklistProps) {
   return (
-    <ol className="space-y-3" aria-label="Plan steps">
+    <ol className="space-y-3" aria-label={sourceReview ? "Research sources" : "Plan steps"}>
       {view.steps.map((step) => {
         const evaluated = view.evaluated.get(step.id)
         const status = stepStatus(evaluated)
         const Icon = status.icon
         const number = view.stepNumber.get(step.id)
-        const canToggle =
-          status.key === "done" ||
-          canCompleteStep(step, evaluated, sourceReview)
+        const recorded = view.recordedCompletionIds.has(step.id)
+        const pending = recorded && !view.completion.get(step.id)?.completed
+        const canToggle = recorded || canCompleteStep(step, view)
         const checkboxId = `check-${step.id}`
 
         return (
@@ -51,15 +51,16 @@ export function StepChecklist({
               <Checkbox
                 id={checkboxId}
                 checked={status.key === "done"}
+                indeterminate={pending}
                 disabled={!canToggle || saving}
                 onCheckedChange={(value) =>
                   onUpdate({
                     type: "set_step_completed",
                     stepId: step.id,
-                    completed: value === true,
+                    completed: pending ? false : value === true,
                   })
                 }
-                aria-label={`Mark step ${number}, ${step.title}, as ${status.key === "done" ? "not done" : "complete"}`}
+                aria-label={pending ? `Clear recorded completion for step ${number}, ${step.title}` : `Mark step ${number}, ${step.title}, as ${status.key === "done" ? "not done" : "complete"}`}
                 className="size-5"
               />
             )}
@@ -77,8 +78,8 @@ export function StepChecklist({
                       "text-muted-foreground line-through decoration-muted-foreground/50"
                   )}
                 >
-                  <span className="text-muted-foreground">{number}.</span>{" "}
-                  {step.title}
+                  <span className="text-muted-foreground">{sourceReview ? `Source ${number} ·` : `${number}.`}</span>{" "}
+                  {sourceReview ? step.title.replace(/^Review source:\s*/i, "") : step.title}
                 </span>
                 <span className="mt-1.5 flex flex-wrap gap-1.5">
                   <Badge className={cn("h-6 gap-1 px-2", status.badge)}>
