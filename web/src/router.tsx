@@ -5,27 +5,22 @@ import { RootLayout } from "./routes/root.tsx";
 import { SignInRoute } from "./routes/sign-in.tsx";
 import { SignUpRoute } from "./routes/sign-up.tsx";
 import { HomePage } from "./routes/home-page.tsx";
-import { ExplorePage } from "./routes/explore-page.tsx";
-import { ResourcesPage } from "./routes/resources-page.tsx";
-import { PlansPage } from "./routes/plans-page.tsx";
-import { PlanPage } from "./routes/plan-page.tsx";
-import { AdminPage } from "./routes/admin-page.tsx";
 
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      { path: "explore", element: <ExplorePage /> },
-      { path: "resources", element: <ResourcesPage /> },
+      { path: "explore", lazy: async () => ({ Component: (await import("./routes/explore-page.tsx")).ExplorePage }) },
+      { path: "resources", lazy: async () => ({ Component: (await import("./routes/resources-page.tsx")).ResourcesPage }) },
       {
         element: <ProtectedRoute />,
         children: [
-          { path: "plans", element: <PlansPage /> },
-          { path: "plans/:planId", element: <PlanPage /> },
+          { path: "plans", lazy: async () => ({ Component: (await import("./routes/plans-page.tsx")).PlansPage }) },
+          { path: "plans/:planId", lazy: async () => ({ Component: (await import("./routes/plan-page.tsx")).PlanPage }) },
           {
             element: <AdminRoute />,
-            children: [{ path: "admin", element: <AdminPage /> }],
+            children: [{ path: "admin", lazy: async () => ({ Component: (await import("./routes/admin-page.tsx")).AdminPage }) }],
           },
         ],
       },

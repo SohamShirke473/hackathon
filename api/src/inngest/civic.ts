@@ -6,6 +6,7 @@ import { civicService } from "../modules/civic/runtime.ts";
 import { researchWorkflow, type Checkpoint } from "../modules/civic/worker.ts";
 import { ragRuntime } from "../modules/civic/rag-runtime.ts";
 import { dispatchRag } from "./rag.ts";
+import { withRunLifecycle } from "../modules/civic/run-lifecycle.ts";
 
 export function civicFunctions(client: Inngest) {
   return [
@@ -14,7 +15,7 @@ export function civicFunctions(client: Inngest) {
         id: "civic-research",
         triggers: [{ event: "civic/research.requested" }],
         retries: 2,
-        concurrency: { limit: 4 },
+        concurrency: [{ limit: 4 }, { limit: 1, key: "event.data.runId" }],
         onFailure: async ({ event }) => {
           const data = event.data.event.data as { planId: string; runId: string };
           await civicService().fail(
@@ -30,8 +31,9 @@ export function civicFunctions(client: Inngest) {
         const env = loadEnv();
         const checkpoint: Checkpoint = async <T>(name: string, task: () => Promise<T>) =>
           (await step.run(name, task)) as T;
-        return researchWorkflow(
-          civicService(),
+        const service = civicService();
+        return withRunLifecycle(service, data.planId, data.runId, checkpoint, guarded => researchWorkflow(
+          service,
           new AiSdkDriver(),
           new WebRetrieval({
             exaKey: env.EXA_API_KEY,
@@ -41,10 +43,10 @@ export function civicFunctions(client: Inngest) {
             cacheTtlHours: env.SOURCE_CACHE_TTL_HOURS,
             knowledge: ragRuntime()?.store,
           }),
-          checkpoint,
+          guarded,
           data.planId,
           data.runId,
-        );
+        ));
       },
     ),
   ];

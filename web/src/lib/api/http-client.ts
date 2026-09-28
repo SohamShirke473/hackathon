@@ -187,6 +187,8 @@ export const httpPlansApi: PlansApi = {
     request<unknown>(`${planPath(planId)}/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' }),
 
   getNavigator: (planId) => request<Navigator>(`${planPath(planId)}/navigator`),
+  getRecovery: (planId, input) => request(`${planPath(planId)}/recovery`, { method: 'POST', body: input }),
+  refreshDocuments: (planId, input) => request(`${planPath(planId)}/documents/refresh`, { method: 'POST', body: input }),
 
   async watchRun(planId, runId, onUpdate, signal) {
     let latest: Run | null = null;

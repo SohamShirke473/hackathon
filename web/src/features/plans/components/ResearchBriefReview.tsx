@@ -63,7 +63,9 @@ export function ResearchBriefReview({
             const a = intake.answers[q.id];
             const label =
               a?.status === 'answered'
-                ? (q.options.find((o) => o.value === a.value)?.label ?? String(a.value))
+                ? (typeof a.value === 'boolean'
+                    ? (a.value ? 'Yes' : 'No')
+                    : (q.options.find((o) => o.value === a.value)?.label ?? String(a.value)))
                 : 'Not sure — keep this as unknown';
             return (
               <div key={q.id} className="flex items-start justify-between gap-3 py-3">

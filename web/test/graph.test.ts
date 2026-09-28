@@ -33,6 +33,18 @@ test('completion requires predecessors while source verification stays independe
 test('preparation means prerequisites first rather than a completed step', () => {
   assert.equal(stepStatus({ ...evaluated, completed: false, applicability: 'applicable', trafficLight: 'PREPARE' }).label, 'Prerequisites first');
 });
+test('saved recommended draft arrows lock both checklist and details through the shared view', () => {
+  const fixture = structuredClone(graph);
+  fixture.nodes = ['first', 'next'].map(id => ({ ...step, id, conditionId: null, actionable: false }));
+  fixture.requirementGroups = [{ id: 'draft_order_1', targetStepId: 'next', mode: 'all', classification: 'recommended', memberNodeIds: ['first'], conditionId: null, evidenceIds: [] }];
+  fixture.edges = [{ id: 'draft_order_1', sourceNodeId: 'first', targetStepId: 'next', requirementGroupId: 'draft_order_1', evidenceIds: [] }];
+  fixture.state.completedStepIds = [];
+  let view = buildPlanView(JSON.parse(JSON.stringify(fixture)));
+  assert.equal(canCompleteStep(view.steps.find(s => s.id === 'next')!, view), false);
+  fixture.state.completedStepIds = ['first'];
+  view = buildPlanView(fixture);
+  assert.equal(canCompleteStep(view.steps.find(s => s.id === 'next')!, view), true);
+});
 test('unconnected cards use multiple rows without fabricated edges', () => {
   const nodes = Array.from({ length: 6 }, (_, i) => ({ id: String(i), data: {}, position: { x: 0, y: 0 } }));
   const result = computeGraphLayout(nodes, [], { direction: 'TB', nodeWidth: 260, nodeHeight: 156 });

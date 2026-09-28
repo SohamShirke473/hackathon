@@ -714,8 +714,8 @@ export async function researchWorkflow(
           // Give an unconnected multi-step result one bounded chance to recover omitted links.
           // The next response still needs exact quotations and semantic verification; an
           // unsupported connection is never manufactured just to join the cards.
-          if (call.name === "submitFindings" && validation.graph.nodes.length > 1 &&
-              !validation.graph.edges.length && !connectionRepairRequested &&
+          if (call.name === "submitFindings" && validation.graph.nodes.filter(n => n.kind === "step").length > 1 &&
+              !validation.graph.edges.some(e => validation.graph!.nodes.some(n => n.id === e.sourceNodeId && n.kind === "step")) && !connectionRepairRequested &&
               synthesisTurns < wrapUpTurns && turn + 1 < remainingResearchTurns + wrapUpTurns) {
             connectionRepairRequested = true;
             synthesisRequested = true;
@@ -760,12 +760,12 @@ export async function researchWorkflow(
           if (verdict.supported) {
             if (call.name === "submitFindings") {
               const graph = validation.graph;
-              if (!bestVerifiedPartial || graph.nodes.length > bestVerifiedPartial.nodes.length ||
-                  (graph.nodes.length === bestVerifiedPartial.nodes.length && graph.edges.length > bestVerifiedPartial.edges.length))
+              if (!bestVerifiedPartial || graph.nodes.filter(n => n.kind === "step").length > bestVerifiedPartial.nodes.filter(n => n.kind === "step").length ||
+                  (graph.nodes.filter(n => n.kind === "step").length === bestVerifiedPartial.nodes.filter(n => n.kind === "step").length && graph.edges.length > bestVerifiedPartial.edges.length))
                 bestVerifiedPartial = graph;
               const proposed = findingsSchema.parse(call.input);
               const dropped = proposed.steps.filter((_step, index) => !graph.nodes.some(node => node.id === `step_${index + 1}`));
-              if ((dropped.length || graph.nodes.length === 1) && !coverageRepairRequested &&
+              if ((dropped.length || graph.nodes.filter(n => n.kind === "step").length === 1) && !coverageRepairRequested &&
                   synthesisTurns < wrapUpTurns && turn + 1 < remainingResearchTurns + wrapUpTurns) {
                 coverageRepairRequested = true;
                 synthesisRequested = true;

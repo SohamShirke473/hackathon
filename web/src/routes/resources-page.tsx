@@ -76,17 +76,24 @@ const POPULAR_SEARCH_KEYS = [
   "foodLicense",
   "propertyTax",
 ] as const
+const POPULAR_SEARCH_URLS: Record<(typeof POPULAR_SEARCH_KEYS)[number], string[]> = {
+  businessRegistration: [PORTAL_META.maitri.url, PORTAL_META.udyam.url],
+  tradeLicense: [PORTAL_META.mcgm.url],
+  buildingPlan: [PORTAL_META.mcgm.url],
+  foodLicense: [PORTAL_META.fssai.url],
+  propertyTax: ["https://ptaxportal.mcgm.gov.in/"],
+}
 const FAQ_KEYS: FaqKey[] = ["extraction", "legal", "changed"]
 
 function tokenize(text: string): string[] {
-  return text.toLowerCase().match(/[a-z0-9]+/g) ?? []
+  return text.normalize("NFC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
 }
 
 // Crude prefix stemming so "license"/"licensing"/"licences" or
 // "registration"/"register" count as the same word.
 const STEM_LENGTH = 5
 function stem(word: string): string {
-  return word.length <= STEM_LENGTH ? word : word.slice(0, STEM_LENGTH)
+  return /^[a-z]+$/.test(word) && word.length > STEM_LENGTH ? word.slice(0, STEM_LENGTH) : word
 }
 
 // Matches when every word in the query has a same-stem word somewhere in the
@@ -131,10 +138,18 @@ export function ResourcesPage() {
   const searchPool = useMemo<SearchHit[]>(() => {
     const seen = new Map<string, SearchHit>()
     const add = (hit: Omit<SearchHit, "searchText">) => {
-      if (seen.has(hit.url)) return
+      const aliases = POPULAR_SEARCH_KEYS.filter(key => POPULAR_SEARCH_URLS[key].includes(hit.url))
+        .flatMap(key => ["en", "hi", "mr"].map(lng => t(`resources.popularSearches.${key}`, { lng })))
+        .join(" ")
+      const searchText = `${hit.title} ${hit.description} ${hit.categoryLabel} ${aliases}`
+      const existing = seen.get(hit.url)
+      if (existing) {
+        existing.searchText += ` ${searchText}`
+        return
+      }
       seen.set(hit.url, {
         ...hit,
-        searchText: `${hit.title} ${hit.description} ${hit.categoryLabel}`,
+        searchText,
       })
     }
     for (const key of portalKeys)
@@ -189,7 +204,7 @@ export function ResourcesPage() {
       ? RESOURCE_DIRECTORY
       : RESOURCE_DIRECTORY.filter((entry) =>
           matchesSearch(
-            `${entry.title} ${entry.description} ${t(`resources.directory.categories.${entry.category}`)}`,
+            searchPool.find(hit => hit.url === entry.url)?.searchText ?? `${entry.title} ${entry.description}`,
             normalizedSearch
           )
         )
@@ -202,7 +217,7 @@ export function ResourcesPage() {
     return DIRECTORY_CATEGORY_ORDER.filter((category) =>
       byCategory.has(category)
     ).map((category) => [category, byCategory.get(category)!] as const)
-  }, [normalizedSearch, t])
+  }, [normalizedSearch, searchPool])
   const directoryTotal = directoryGroups.reduce(
     (sum, [, items]) => sum + items.length,
     0
@@ -516,7 +531,7 @@ export function ResourcesPage() {
           </p>
 
           <Link
-            to="/explore-page"
+            to="/explore"
             className={buttonVariants({
               size: "sm",
               className: "mt-auto w-full gap-1.5",

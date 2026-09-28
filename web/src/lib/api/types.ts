@@ -5,6 +5,7 @@
  */
 
 import type { PlanIntake } from './intake-types.ts';
+export type { Recovery, RecoveryInput } from '../../../../api/src/modules/civic/contracts.ts';
 import type { ResearchProgress } from './research-types.ts';
 export type { ResearchProgress } from './research-types.ts';
 export type {
@@ -252,9 +253,9 @@ export interface Plan {
 }
 
 export type PlanSummary = Omit<Plan, 'graphJson' | 'originalQuery' | 'intake'> & {
-  /** FRONTEND-ONLY convenience for the list page (not in PlanSummary yet). */
+  /** Server-evaluated progress, including prerequisite and applicability checks. */
   progress?: Evaluation['progress'];
-  /** FRONTEND-ONLY convenience for the list page. */
+  /** Procedure title supplied by the plan-list endpoint. */
   procedureTitle?: string | null;
 };
 

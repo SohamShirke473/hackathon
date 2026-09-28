@@ -75,9 +75,10 @@ export function NextActions({
                   "MISSING_EVIDENCE",
                   "CITATIONS_DROPPED",
                   "SOURCE_REVIEW_ONLY",
+                  "DRAFT_PROCEDURE",
                 ].includes(w.code)
               )
-                ? "Research is incomplete. Review the available steps and their sources; missing evidence prevents us from confirming what is ready to do."
+                ? "Review the draft steps and their sources. The available evidence does not yet confirm which actions are ready to do. You can still record your own progress."
                 : "Nothing can be started right now. Check the blocked steps or answer the remaining questions."}
             </p>
           ) : (

@@ -9,6 +9,23 @@ const citation = z.object({
   excerpt: z.string().min(1).max(1200).optional(),
 }).refine(ref => !!ref.passageId || !!ref.excerpt, "Select a passageId or supply an exact excerpt");
 
+export const documentGroupSchema = z.object({
+  mode: z.enum(["all", "any"]),
+  classification: z.enum(["required", "recommended", "informational"]),
+  items: z.array(z.object({
+    title: z.string().min(1).max(150),
+    description: z.string().min(1).max(1800),
+    citation,
+  })).min(1).max(12),
+});
+export const documentFields = {
+  documentGroups: z.array(documentGroupSchema).max(8).optional(),
+  noDocumentsCitation: citation.optional(),
+};
+export const documentRefreshSchema = z.object({
+  steps: z.array(z.object({ stepId: z.string(), ...documentFields })).max(12),
+});
+
 /** Stable server-owned quotations avoid asking the model to retype PDF/Markdown formatting. */
 export function sourcePassages(source: ExtractedSource, maxChars = Infinity) {
   const passages: Array<{ id: string; text: string }> = [];
@@ -50,6 +67,7 @@ export const findingsSchema = z.object({
         description: z.string().min(1).max(1800),
         citation,
         supportingCitations: z.array(citation).max(3).optional(),
+        ...documentFields,
       }),
     )
     .max(12),
@@ -172,6 +190,29 @@ export function findingsGraph(plan: Plan, input: unknown, sources: ExtractedSour
     fee: { status: "unknown", amount: null, currency: null, note: null, evidenceIds: [] },
     why: unknownWhy(),
   }));
+  for (const { step, index } of kept) {
+    const targetStepId = `step_${index + 1}`;
+    for (const [groupIndex, group] of (step.documentGroups ?? []).entries()) {
+      const items = group.items.map(item => ({ ...item, ref: resolve(item.citation) }));
+      // Do not silently turn an OR group into a mandatory single document when
+      // an alternative loses its citation. Keep the whole group unresolved.
+      if (!items.every(item => grounded(item.ref))) continue;
+      const groupId = `documents_${index + 1}_${groupIndex + 1}`;
+      const memberNodeIds = items.map((item, itemIndex) => {
+        const nodeId = `${groupId}_${itemIndex + 1}`;
+        graph.nodes.push({ id: nodeId, kind: "requirement", requirementKind: "document",
+          title: item.title, description: item.description, reviewStatus: "unreviewed",
+          evidenceIds: cite(`${item.title}: ${item.description}`, item.ref), why: unknownWhy() });
+        return nodeId;
+      });
+      graph.requirementGroups.push({ id: groupId, targetStepId, mode: group.mode,
+        classification: group.classification, memberNodeIds, conditionId: null,
+        evidenceIds: graph.nodes.filter(n => memberNodeIds.includes(n.id)).flatMap(n => n.evidenceIds) });
+      for (const member of memberNodeIds) graph.edges.push({ id: `edge_${member}`,
+        sourceNodeId: member, targetStepId, requirementGroupId: groupId,
+        evidenceIds: graph.nodes.find(n => n.id === member)!.evidenceIds });
+    }
+  }
   for (const [index, dependency] of dependencies.entries()) {
     const before = graph.nodes.find((node) => node.id === `step_${dependency.before + 1}`),
       after = graph.nodes.find((node) => node.id === `step_${dependency.after + 1}`);
@@ -216,6 +257,13 @@ export function findingsGraph(plan: Plan, input: unknown, sources: ExtractedSour
       evidenceIds: [],
     },
   ];
+  for (const { step, index } of kept) {
+    if (!step.noDocumentsCitation || step.documentGroups?.length) continue;
+    const ref = resolve(step.noDocumentsCitation);
+    if (grounded(ref)) graph.evaluation.warnings.push({ code: "NO_DOCUMENTS_REQUIRED",
+      message: "The cited source explicitly says no documents are required for this step.",
+      nodeIds: [`step_${index + 1}`], evidenceIds: cite("No documents required for this step", ref) });
+  }
   if (kept.length < steps.length) graph.evaluation.warnings.push({
     code: "CITATIONS_DROPPED",
     message: `${steps.length - kept.length} proposed step(s) could not be matched to source passages and were omitted. This is not a complete procedure.`,

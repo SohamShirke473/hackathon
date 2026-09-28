@@ -204,7 +204,7 @@ export function evaluate(g: Graph): Graph {
     };
     calculated.set(id, entry);
     if (active === false) return entry;
-    let unknown = active === null || !supported(n.evidenceIds) || materialGap(id);
+    let unknown = active === null || !n.actionable || !supported(n.evidenceIds) || materialGap(id);
     if (active === null && n.conditionId) entry.unresolvedConditionIds.push(n.conditionId);
     for (const group of result.requirementGroups.filter((x) => x.targetStepId === id)) {
       if (group.classification && group.classification !== "required") continue;

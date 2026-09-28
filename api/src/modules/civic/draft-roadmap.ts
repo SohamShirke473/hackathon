@@ -40,7 +40,8 @@ export function draftRoadmap(plan: Plan, input: unknown, sources: ExtractedSourc
   const connect = (before: string | undefined, after: string | undefined) => {
     if (!before || !after || reaches(after, before) || reaches(before, after)) return;
     const key = `draft_order_${graph.edges.length + 1}`;
-    // Suggested order is informational: it must not lock personal completion as a legal prerequisite.
+    // Confidence remains provisional, but completionChecks enforces these visible
+    // workflow arrows as progress order, including on previously saved drafts.
     graph.requirementGroups.push({ id: key, targetStepId: after, mode: "all", memberNodeIds: [before], conditionId: null, evidenceIds: [], classification: "recommended" });
     graph.edges.push({ id: key, sourceNodeId: before, targetStepId: after, requirementGroupId: key, evidenceIds: [] });
   };
@@ -48,11 +49,33 @@ export function draftRoadmap(plan: Plan, input: unknown, sources: ExtractedSourc
     const dep = z.object({ before: z.number().int(), after: z.number().int() }).safeParse(value);
     if (dep.success) connect(byIndex.get(dep.data.before), byIndex.get(dep.data.after));
   }
-  for (let i = 1; i < graph.nodes.length; i++) connect(graph.nodes[i - 1].id, graph.nodes[i].id);
+  // Preserve explicit branches/joins. Only a proposal with no ordering at all
+  // gets the provisional sequential checklist fallback.
+  if (!graph.edges.length)
+    for (let i = 1; i < graph.nodes.length; i++) connect(graph.nodes[i - 1].id, graph.nodes[i].id);
   graph.evaluation.warnings = [{ code: "DRAFT_PROCEDURE", message: generic
     ? "General application checklist. Procedure-specific research was unavailable; confirm these suggested steps with the responsible authority."
     : "Best-effort draft. Steps and arrows show a suggested workflow; details and dependencies still need review.", nodeIds: [], evidenceIds: [] },
     { code: "RESEARCH_NOT_REVIEWED", message: "Draft research; not officially verified.", nodeIds: [], evidenceIds: [] }];
+  // Draft fallback must not discard the document checklist already extracted.
+  if (grounded) {
+    for (const step of [...graph.nodes]) {
+      const original = grounded.nodes.find(n => n.kind === "step" && n.title === step.title && n.description === step.description);
+      if (!original) continue;
+      const groups = grounded.requirementGroups.filter(g => g.targetStepId === original.id &&
+        g.memberNodeIds.every(member => grounded!.nodes.some(n => n.id === member && n.kind === "requirement")));
+      for (const group of groups) {
+        graph.requirementGroups.push({ ...group, targetStepId: step.id });
+        graph.nodes.push(...grounded.nodes.filter(n => group.memberNodeIds.includes(n.id)));
+        graph.edges.push(...grounded.edges.filter(e => e.requirementGroupId === group.id).map(e => ({ ...e, targetStepId: step.id })));
+      }
+      graph.evaluation.warnings.push(...grounded.evaluation.warnings.filter(w =>
+        w.code === "NO_DOCUMENTS_REQUIRED" && w.nodeIds.includes(original.id)).map(w => ({ ...w, nodeIds: [step.id] })));
+    }
+    const needed = new Set([...graph.nodes.flatMap(n => n.evidenceIds),
+      ...graph.requirementGroups.flatMap(g => g.evidenceIds), ...graph.evaluation.warnings.flatMap(w => w.evidenceIds)]);
+    graph.evidence = grounded.evidence.filter(e => needed.has(e.id));
+  }
   return validateGraph(graph, sources);
 }
 

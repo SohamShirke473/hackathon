@@ -52,7 +52,13 @@ export function completionChecks(graph: CompletionGraph): Map<string, Completion
       }
     }
     for (const group of groups) {
-      if (group.classification && group.classification !== 'required') continue;
+      // Product invariant: a displayed workflow arrow locks its dependent step,
+      // even on saved drafts whose order is classified as recommended. Source
+      // confidence must never bypass progress order. Optional document groups
+      // remain optional; do not replace this with a blanket classification skip.
+      const workflowOrder = graph.edges.some(edge => edge.requirementGroupId === group.id &&
+        edge.targetStepId === id && nodes.get(edge.sourceNodeId)?.kind === 'step');
+      if (group.classification && group.classification !== 'required' && !workflowOrder) continue;
       const active = condition(group.conditionId);
       if (active === false) continue;
       if (active === null) {

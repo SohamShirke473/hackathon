@@ -17,6 +17,7 @@ import type {
 import { CivicError, conflict, emptyGraph, fingerprint, id, now, parse } from "./domain.ts";
 import { evaluate, validateGraph, type ExtractedSource } from "./graph.ts";
 import { completionChecks } from "./completion.ts";
+import { savedCitations } from "./chat.ts";
 import type { RecordState, RunRecord, Store } from "./store.ts";
 import {
   answerMatches,
@@ -55,6 +56,18 @@ export class CivicService {
     record.plan.intake ??= null;
     // Re-evaluate old saved declarations without erasing them or a migration.
     record.plan.graphJson = evaluate(record.plan.graphJson);
+    // Repair citation presentation in existing conversations without another model call.
+    record.messages = record.messages.map(message => {
+      if (message.role !== "assistant") return message;
+      const evidenceIds = new Set(message.metadata.evidenceIds);
+      const parts = message.parts.map(part => {
+        if (part.type !== "text") return part;
+        const resolved = savedCitations(part.text, record.plan.graphJson.evidence);
+        resolved.evidenceIds.forEach(id => evidenceIds.add(id));
+        return { ...part, text: resolved.text };
+      });
+      return { ...message, parts, metadata: { ...message.metadata, evidenceIds: [...evidenceIds] } };
+    });
     return record;
   }
   async change<T>(owner: string, planId: string, fn: (record: RecordState) => T): Promise<T> {
@@ -135,6 +148,14 @@ export class CivicService {
         revision: r.plan.revision,
         updatedAt: r.plan.updatedAt,
       };
+    });
+  }
+  async saveDocumentChecklist(owner: string, planId: string, expectedRevision: number, graph: Graph) {
+    return this.change(owner, planId, record => {
+      this.revision(record, expectedRevision);
+      record.plan.graphJson = evaluate(validateGraph(graph, record.sourcesByRevision[String(expectedRevision)]));
+      this.changed(record);
+      return record.plan;
     });
   }
   async remove(owner: string, planId: string) {

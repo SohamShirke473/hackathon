@@ -14,11 +14,11 @@ import { loadEnv } from "../../config/env.ts";
 import { logger } from "../../config/logger.ts";
 import { id, schemas } from "./domain.ts";
 import type { Graph, Question, IntakeQuestions } from "./contracts.ts";
-import { findingsSchema } from "./findings.ts";
+import { findingsSchema, documentRefreshSchema } from "./findings.ts";
 import { researchPlanSchema, selectionSchema, reportSchema, gapSchema, answerSchema } from "./research-types.ts";
 
 export type ModelMode = "research" | "simplify" | "verify" | "intake" | "synthesize"
-  | "research-plan" | "research-select" | "research-report" | "research-gaps" | "research-answer";
+  | "research-plan" | "research-select" | "research-report" | "research-gaps" | "research-answer" | "documents";
 
 export type Decision = {
   calls: Array<{ id: string; name: string; input: unknown }>;
@@ -120,6 +120,10 @@ const synthesisTools = {
   submitFindings: researchTools.submitFindings,
 };
 const delegatedModes = {
+  documents: {
+    name: "deliverDocuments", schema: documentRefreshSchema,
+    instruction: "Extract document checklists for the supplied saved steps using ONLY supplied source passages. Return original stepId values. Use documentGroups with all for cumulative requirements and any for genuine alternatives; each item needs its own exact citation. Include applicability in descriptions. Classify conditional requirements as informational unless confirmed user context establishes applicability. Required means the source explicitly requires it for this applicant and step; never infer a requirement from a mere mention. noDocumentsCitation is allowed only when a source explicitly says none are needed. Missing evidence means omit that field. Do not change steps, ordering, completion, or user context. No web searches or invented documents.",
+  },
   "research-plan": {
     name: "delegateResearch", schema: researchPlanSchema,
     instruction: "You are the Primary Agent. Split the confirmed request into 1-3 distinct focused research tasks, up to maxAgents. Use one task for a narrow question. Include jurisdiction and stage in each search query. For follow-up chat ONLY, return zero tasks when savedSteps or saved passages already fully answer the question — this includes questions about the plan's own steps, their order, count or content, which savedSteps already answers directly with no research needed. Reuse saved evidence and research only missing details. Tasks must pursue different aspects, not duplicate broad searches. Never invent user context or rules.",
@@ -142,6 +146,7 @@ const delegatedModes = {
   },
 } as const;
 const synthesisInstructions = `Build the best partial civic roadmap from the saved extracted sources and confirmed user context. No further research is available or needed for this response.
+For every step, extract documentGroups when source passages identify documents: mode all for cumulative requirements, any for genuine alternatives, and each item with title, description and its own citation. Required means explicitly required for the confirmed applicant and this step. Explain applicability in descriptions; unresolved conditional requirements must be informational, not mandatory. Do not leave supported documents only inside prose. Use noDocumentsCitation only for an explicit source statement that no documents are needed; missing evidence is unknown. Preserve these fields even in partial findings.
 Return exactly one submitFindings call with a brief final summary, up to 12 useful applicant actions, zero-based dependency indices, and unresolved details. The server fills all graph boilerplate. The final product is a step-by-step procedure and checklist, not a bibliography or list of websites.
 Start each title with a concrete action, such as Gather, Complete, Submit, Attend, or Check. One node represents one meaningful task or decision milestone; several sources about the same task belong under that task as citations, not separate nodes. Describe what the applicant does, supported inputs or documents, the office or portal when known, and the expected result when supported. Do not turn a resource title, organization name, or generic "Review source" instruction into a procedure step. Do not add decorative Start/Finish tasks; the UI supplies the goal header.
 Each step has a title, description, and citation. Add supportingCitations when separate passages support additional details in the same step. When sources provide passages, cite sourceId and passageId exactly as supplied and OMIT excerpt: the server inserts the exact original text. Do not copy or rewrite PDF/Markdown quotations. Only use excerpt (at most 1200 characters, exact and contiguous) if passage IDs were not supplied. The same rule applies to dependency citations. Include supported documents or offices in descriptions; do not invent missing details. Preserve exceptions and conditions. An RPO office address does not imply police verification occurs there.

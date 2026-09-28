@@ -609,6 +609,19 @@ export const mockPlansApi: PlansApi & {
       warnings: plan.graphJson.evaluation.warnings,
     });
   },
+  async getRecovery(planId, input) {
+    const plan = toPlan(getStored(planId));
+    if (plan.revision !== input.expectedRevision) throw new ApiRequestError(409, 'REVISION_CONFLICT', 'Reload the current plan.');
+    const step = plan.graphJson.nodes.find(n => n.id === input.stepId);
+    return { planId, revision: plan.revision, stepId: input.stepId, issue: input.issue,
+      status: step ? 'known' : 'unknown', known: step ? [step.description] : [],
+      unknown: ['This is sample guidance. Check the cited sources.'], evidenceIds: step?.evidenceIds ?? [],
+      blockers: [], nextActionIds: plan.graphJson.evaluation.nextActionIds, actions: [],
+      siteAvailability: 'not_checked', siteCheckedAt: null };
+  },
+  async refreshDocuments(planId) {
+    return { plan: toPlan(getStored(planId)), message: 'Sample mode uses its saved checklist; live document research is available on real plans.' };
+  },
 
   async watchRun(planId, runId, onUpdate, signal) {
     for (;;) {

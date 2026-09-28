@@ -232,13 +232,14 @@ export async function multiAgentWorkflow(
         } else {
           const parsed = retainValidFindings(decision.calls.find(c => c.name === "submitFindings")?.input);
           graph = findingsGraph(context.plan, parsed, collected.sources);
-          if (graph.nodes.length < parsed.steps.length || (graph.nodes.length > 1 && !graph.edges.length))
+          const steps = graph.nodes.filter(n => n.kind === "step");
+          if (steps.length < parsed.steps.length || (steps.length > 1 && !graph.edges.some(e => steps.some(n => n.id === e.sourceNodeId))))
             throw new Error("Preserve the complete proposed workflow as a draft when citation checks leave it incomplete");
           for (const source of collected.sources.filter(s => s.partial && graph!.evidence.some(e => e.sourceId === s.id)))
             graph.evaluation.warnings.push({ code: "INCOMPLETE_SOURCE", message: `Only partial text was available for ${source.title}.`,
               nodeIds: [], evidenceIds: graph.evidence.filter(e => e.sourceId === source.id).map(e => e.id) });
           if (collected.state.notice) graph.evaluation.warnings.push({ code: "RESEARCH_LIMIT", message: collected.state.notice, nodeIds: [], evidenceIds: [] });
-          answer = graph.nodes.map((node, i) => {
+          answer = steps.map((node, i) => {
             const links = graph!.evidence.filter(e => node.evidenceIds.includes(e.id));
             return `${i + 1}. **${node.title}**\n\n${node.description}\n\n` +
               [...new Map(links.map(e => [e.sourceUrl, `[${e.sourceTitle.replaceAll("[", "").replaceAll("]", "")}](${e.sourceUrl})`])).values()].join(" · ");
@@ -285,7 +286,7 @@ export async function multiAgentWorkflow(
       savedDraftProposal((await ledger.state()).operations), collected.sources);
     return service.finish(planId, runId, {
       outcome: graph ? "graph_updated" : "insufficient_evidence",
-      text: graph ? "Your draft roadmap is ready. Steps and arrows show a suggested workflow that still needs review.\n\n" + graph.nodes.map((node, i) => `${i + 1}. **${node.title}**\n\n${node.description}`).join("\n\n")
+      text: graph ? "Your draft roadmap is ready. Steps and arrows show a suggested workflow that still needs review.\n\n" + graph.nodes.filter(n => n.kind === "step").map((node, i) => `${i + 1}. **${node.title}**\n\n${node.description}`).join("\n\n")
         : context.intent === "ask"
           ? "Sorry, I can't currently process this question — live research didn't finish in time. Please try again, or check the source links on the relevant step."
           : "I could not verify a complete answer within this research allowance. The saved plan remains unchanged; missing details should be checked in the original sources.",

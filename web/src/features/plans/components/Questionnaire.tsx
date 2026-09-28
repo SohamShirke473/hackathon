@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown, ExternalLink, Loader2, Mic, MicOff } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge.tsx';
@@ -208,6 +208,7 @@ export function AnswerInput({
   value: AnswerValue;
   onChange: (value: AnswerValue) => void;
 }) {
+  const inputId = useId();
   const { i18n } = useTranslation();
   const speechLocale =
     { en: 'en-US', hi: 'hi-IN', mr: 'mr-IN' }[i18n.language?.split('-')[0] ?? 'en'] ?? 'en-US';
@@ -233,8 +234,8 @@ export function AnswerInput({
         aria-label={question.text}
         className="gap-3"
       >
-        {options.map((option) => {
-          const id = `${question.id}-${option.value}`;
+        {options.map((option, index) => {
+          const id = `${inputId}-option-${index}`;
           const checked = current === option.value;
           return (
             <Label
@@ -245,7 +246,7 @@ export function AnswerInput({
                 checked ? 'border-primary bg-accent' : 'hover:bg-muted/60'
               )}
             >
-              <RadioGroupItem id={id} value={option.value} />
+              <RadioGroupItem id={id} value={option.value} aria-label={option.label} />
               {option.label}
             </Label>
           );
@@ -254,7 +255,7 @@ export function AnswerInput({
     );
   }
 
-  const id = `${question.id}-input`;
+  const id = `${inputId}-input`;
   const isText = question.type === 'text';
   return (
     <div className="space-y-2">

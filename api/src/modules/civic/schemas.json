@@ -736,6 +736,39 @@
               "type": "null"
             }
           ]
+        },
+        "progress": {
+          "type": "object",
+          "properties": {
+            "completed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "percent": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "provisional": {
+              "type": "boolean"
+            }
+          },
+          "required": ["completed", "total", "percent", "provisional"],
+          "additionalProperties": false
+        },
+        "procedureTitle": {
+          "type": ["string", "null"]
         }
       },
       "required": [

@@ -1,4 +1,5 @@
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   Plan,
   Run,
@@ -12,6 +13,19 @@ import type {
 import type { ExtractedSource } from "./graph.ts";
 import { CivicError } from "./domain.ts";
 import type { ResearchState } from "./research-types.ts";
+
+/** Retry only transient transport failures on reads, never ambiguous database writes. */
+export async function retryRead<T>(read: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read();
+    } catch (error) {
+      const transient = error instanceof TypeError && /fetch failed|network|terminated/i.test(error.message);
+      if (!transient || attempt >= 2) throw error;
+      await delay(150 * (attempt + 1));
+    }
+  }
+}
 
 export type Operation = { hash: string; result: unknown };
 export type RunRecord = {
@@ -49,7 +63,7 @@ export interface Store {
   create(state: RecordState): Promise<boolean>;
   byCreate(owner: string, key: string): Promise<RecordState | null>;
   compareSwap(state: RecordState, version: number): Promise<boolean>;
-  list(owner: string): Promise<RecordState[]>;
+  list(owner: string): Promise<Plan[]>;
   pending(): Promise<Array<{ planId: string; runId: string }>>;
   ready(): Promise<void>;
 }
@@ -77,7 +91,7 @@ export class MemoryStore implements Store {
     return true;
   }
   async list(owner: string) {
-    return structuredClone([...this.records.values()].filter((r) => r.owner === owner && !r.deleted));
+    return structuredClone([...this.records.values()].filter((r) => r.owner === owner && !r.deleted).map(r => r.plan));
   }
   async pending() {
     return [...this.records.values()]
@@ -139,9 +153,9 @@ export class PostgresStore implements Store {
     return rows.length === 1;
   }
   async list(owner: string) {
-    const rows = await this
-      .sql`select payload from civic_plan_runtime where owner_id=${owner} and deleted=false order by (payload->'plan'->>'updatedAt') desc,id desc`;
-    return rows.map((r) => r.payload as RecordState);
+    const rows = await retryRead(() => this
+      .sql`select payload->'plan' as plan from civic_plan_runtime where owner_id=${owner} and deleted=false order by (payload->'plan'->>'updatedAt') desc,id desc`);
+    return rows.map((r) => r.plan as Plan);
   }
   async pending() {
     const rows = await this

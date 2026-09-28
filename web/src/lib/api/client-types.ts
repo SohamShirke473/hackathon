@@ -9,6 +9,8 @@ import type {
   Run,
   StateInput,
   IntakeInput,
+  Recovery,
+  RecoveryInput,
 } from './types.ts';
 
 /** Everything the UI needs from the plans API. The mock and the real client both implement it. */
@@ -27,6 +29,8 @@ export interface PlansApi {
   getRun(planId: string, runId: string): Promise<Run>;
   cancelRun(planId: string, runId: string): Promise<unknown>;
   getNavigator(planId: string): Promise<Navigator>;
+  getRecovery(planId: string, input: RecoveryInput): Promise<Recovery>;
+  refreshDocuments(planId: string, input: { expectedRevision: number; stepId: string }): Promise<{ plan: Plan; message: string }>;
   /**
    * Follow a run until it finishes (SSE with polling fallback). Calls `onUpdate`
    * with each new run snapshot and resolves with the terminal run.

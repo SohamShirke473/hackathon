@@ -220,7 +220,9 @@ test("rejected verification preserves a labelled draft with suggested connection
   assert.equal(graph.nodes.length, 2);
   assert.equal(graph.edges.length, 1);
   assert.ok(graph.requirementGroups.every(g => g.classification === "recommended"));
-  assert.ok([...completionChecks(graph).values()].every(c => c.canComplete));
+  assert.equal(completionChecks(graph).get(graph.nodes[0].id)!.canComplete, true);
+  assert.equal(completionChecks(graph).get(graph.nodes[1].id)!.canComplete, false,
+    "A draft confidence label must not bypass displayed workflow order");
 });
 
 test("report notes can be missing or structured without dropping valid findings", () => {
@@ -256,7 +258,7 @@ test("drafts keep uncited steps without inventing evidence and discard cyclic co
     { title: "Track", description: "Track its progress" },
   ], dependencies: [{ before: 0, after: 1 }, { before: 1, after: 0 }, { before: 99, after: 2 }] }, [sampleSource]);
   assert.equal(graph.nodes.length, 3);
-  assert.equal(graph.edges.length, 2);
+  assert.equal(graph.edges.length, 1);
   assert.equal(graph.evidence.length, 0);
   assert.ok(graph.edges.every(e => e.evidenceIds.length === 0));
   parse("Graph", graph);

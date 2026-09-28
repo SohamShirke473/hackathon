@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useAuth } from "@clerk/react";
+import { useAuth, useClerk } from "@clerk/react";
 import {
   ArrowRight,
   CircleHelp,
@@ -128,6 +128,8 @@ function ContinueWorkingSection() {
 }
 
 export function HomePage() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { openSignIn } = useClerk();
   const { t, i18n } = useTranslation();
   const speechLocale =
     { en: "en-US", hi: "hi-IN", mr: "mr-IN" }[
@@ -149,6 +151,13 @@ export function HomePage() {
     const q = query.trim();
     if (!q) {
       setError(t("home.errorEmpty"));
+      return;
+    }
+    if (!isLoaded) return;
+    if (!isSignedIn) {
+      // The modal keeps the entered request in place for submission after sign-in.
+      recognition.stop();
+      void openSignIn();
       return;
     }
     if (attempt.current?.input !== q) attempt.current = { key: crypto.randomUUID(), input: q };
@@ -227,7 +236,7 @@ export function HomePage() {
               </Button>
             )}
           </div>
-          <Button type="submit" disabled={createPlan.isPending} className="h-12 gap-1.5 px-5 text-base sm:w-auto">
+          <Button type="submit" disabled={!isLoaded || createPlan.isPending} className="h-12 gap-1.5 px-5 text-base sm:w-auto">
             {createPlan.isPending && <Loader2 className="animate-spin" />}
             {t("home.submitButton")}
             <ArrowRight className="h-4 w-4" />

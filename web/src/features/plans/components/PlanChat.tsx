@@ -70,13 +70,18 @@ const SUGGESTIONS = [
 interface PlanChatProps {
   planId: string
   graph: Graph
+  initialPrompt?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function PlanChat({ planId, graph }: PlanChatProps) {
-  const [open, setOpen] = useState(false)
+export function PlanChat({ planId, graph, initialPrompt, open: controlledOpen, onOpenChange }: PlanChatProps) {
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = controlledOpen ?? localOpen
+  const setOpen = onOpenChange ?? setLocalOpen
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button className="h-11" />}>
+      <SheetTrigger render={<Button className="fixed right-4 bottom-4 z-40 h-12 rounded-full px-5 shadow-lg sm:right-6 sm:bottom-6" />}>
         <MessageCircle /> Ask a question
       </SheetTrigger>
       <SheetContent
@@ -92,7 +97,7 @@ export function PlanChat({ planId, graph }: PlanChatProps) {
             Final answers are checked against their sources.
           </SheetDescription>
         </SheetHeader>
-        {open && <LoadChat planId={planId} graph={graph} />}
+        {open && <LoadChat planId={planId} graph={graph} initialPrompt={initialPrompt} />}
       </SheetContent>
     </Sheet>
   )
@@ -144,6 +149,7 @@ function ChatBody({
   graph,
   initialMessages,
   activeRunId,
+  initialPrompt,
 }: PlanChatProps & {
   initialMessages: ChatMessage[]
   activeRunId: string | null
@@ -157,7 +163,7 @@ function ChatBody({
   const [runId, setRunId] = useState(activeRunId)
   const [stage, setStage] = useState(activeRunId ? "queued" : "")
   const [research, setResearch] = useState<ResearchProgress>()
-  const [draft, setDraft] = useState("")
+  const [draft, setDraft] = useState(initialPrompt ?? "")
   const [actionError, setActionError] = useState("")
   const [stopping, setStopping] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)

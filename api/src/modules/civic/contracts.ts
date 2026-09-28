@@ -79,6 +79,8 @@ export type PlanSummary = {
   updatedAt: string;
   procedureVersionId: string | null;
   jurisdictionId: string | null;
+  progress?: { completed: number; total: number; percent: number | null; provisional: boolean };
+  procedureTitle?: string | null;
 };
 export type PlanMutationReceipt = {
   id: string;

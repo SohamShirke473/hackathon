@@ -3,6 +3,26 @@ import { z } from "zod";
 import type { ModelDriver } from "./agent.ts";
 import type { CivicService } from "./service.ts";
 import type { Checkpoint } from "./worker.ts";
+import type { Evidence } from "./contracts.ts";
+
+/** Resolve exact saved evidence IDs as well as full URLs; never invent a citation. */
+export function savedCitations(answer: string, evidence: Evidence[]) {
+  let text = answer;
+  const cited = evidence.filter(e => {
+    const escaped = e.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const reference = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "g");
+    const mentioned = reference.test(answer);
+    if (mentioned) {
+      const title = e.sourceTitle.replace(/[[\]\\]/g, "");
+      const url = e.sourceUrl.replace(/\(/g, "%28").replace(/\)/g, "%29");
+      text = text.replace(reference, () => `[${title}](${url})`);
+    }
+    const escapedUrl = e.sourceUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const sourceLink = new RegExp(`${escapedUrl}(?=$|[\\s\\])>]|[.,;!?](?=\\s|$))`);
+    return mentioned || sourceLink.test(answer);
+  });
+  return { text, evidenceIds: cited.map(e => e.id) };
+}
 
 export type SavedAnswer =
   | { ok: true; text: string; evidenceIds: string[] }
@@ -48,7 +68,7 @@ export async function tryAnswerFromSavedEvidence(
       const controller = new AbortController();
       try {
         return await model.streamAnswer!(messages, controller.signal, (text) =>
-          service.publishAnswer(planId, runId, text),
+          service.publishAnswer(planId, runId, savedCitations(text, context.graph.evidence).text),
         );
       } finally {
         controller.abort();
@@ -78,8 +98,7 @@ export async function tryAnswerFromSavedEvidence(
     if (verdict.supported)
       return {
         ok: true,
-        text: answer,
-        evidenceIds: context.graph.evidence.filter((e) => answer.includes(e.sourceUrl)).map((e) => e.id),
+        ...savedCitations(answer, context.graph.evidence),
       };
     await checkpoint(`chat-reject-${attempt}`, () => service.publishAnswer(planId, runId, ""));
     messages.push({

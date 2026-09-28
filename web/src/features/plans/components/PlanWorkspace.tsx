@@ -61,6 +61,8 @@ function PlanWorkspaceContent({
   })
   const [mode, setMode] = useState<ViewMode>("map")
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatPrompt, setChatPrompt] = useState("")
   const detailsRef = useRef<HTMLElement>(null)
   const selectStep = useCallback((id: string) => {
     setSelectedStepId(id)
@@ -101,6 +103,13 @@ function PlanWorkspaceContent({
       onAnswerQuestion={(id) => onEditAnswers(id)}
       onUpdate={onUpdate}
       onClose={() => setSelectedStepId(null)}
+      planId={plan.id}
+      revision={plan.revision}
+      onAsk={(issue) => {
+        const step = view.nodeById.get(selectedStepId)
+        setChatPrompt(`I’m stuck on step ${view.stepNumber.get(selectedStepId)}: ${step?.title ?? selectedStepId}. ${issue}\nPlease help with this step using the saved plan and cited sources. Do not change the roadmap.`)
+        setChatOpen(true)
+      }}
     />
   ) : null
 
@@ -114,7 +123,9 @@ function PlanWorkspaceContent({
   )
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 px-4 pt-3 pb-10 [overflow-wrap:anywhere] sm:px-6">
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 px-4 pt-3 pb-24 [overflow-wrap:anywhere] sm:px-6">
+      <PlanChat planId={plan.id} graph={graph} open={chatOpen} initialPrompt={chatPrompt}
+        onOpenChange={open => { setChatOpen(open); if (!open) setChatPrompt("") }} />
       {/* Roadmap header */}
       <header className="flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
@@ -145,7 +156,6 @@ function PlanWorkspaceContent({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <PlanChat planId={plan.id} graph={graph} />
           <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)}>
             <TabsList className="h-11" aria-label="How to show the steps">
               <TabsTrigger value="map" className="px-3">

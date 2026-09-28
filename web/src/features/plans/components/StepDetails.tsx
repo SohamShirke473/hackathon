@@ -1,4 +1,8 @@
 import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { plansApi } from "@/lib/api/client.ts"
+import { planKeys } from "../hooks.ts"
+import { StepRecovery } from "./StepRecovery.tsx"
 import {
   AlertTriangle,
   ArrowRight,
@@ -43,6 +47,9 @@ interface StepDetailsProps {
   onAnswerQuestion: (questionId: string) => void
   onUpdate: (operation: StateOperation) => void
   onClose?: () => void
+  planId?: string
+  revision?: number
+  onAsk?: (issue: string) => void
 }
 
 /** Details drawer: current step → blocker → next action → documents → sources (design doc §10, §15). */
@@ -55,8 +62,27 @@ export function StepDetails({
   onAnswerQuestion,
   onUpdate,
   onClose,
+  planId,
+  revision,
+  onAsk,
 }: StepDetailsProps) {
   const [tab, setTab] = useState<string>("overview")
+  const queryClient = useQueryClient()
+  const [checkingDocuments, setCheckingDocuments] = useState(false)
+  const [documentMessage, setDocumentMessage] = useState("")
+  async function checkDocuments() {
+    if (!planId || revision == null) return
+    setCheckingDocuments(true); setDocumentMessage("")
+    try {
+      const result = await plansApi.refreshDocuments(planId, { expectedRevision: revision, stepId })
+      queryClient.setQueryData(planKeys.detail(planId), result.plan)
+      await queryClient.invalidateQueries({ queryKey: planKeys.list() })
+      setDocumentMessage(result.message)
+    } catch (e) {
+      setDocumentMessage(e instanceof Error ? e.message : "Could not check saved sources. Please try again.")
+      await queryClient.invalidateQueries({ queryKey: planKeys.detail(planId) })
+    } finally { setCheckingDocuments(false) }
+  }
   const sourceReview = graph.evaluation.warnings.some(
     (w) => w.code === "SOURCE_REVIEW_ONLY"
   )
@@ -68,7 +94,8 @@ export function StepDetails({
   const StatusIcon = status.icon
   const documentGroups = documentGroupsFor(graph, view, stepId)
   const documentCount = documentGroups.reduce((n, g) => n + g.items.length, 0)
-  const evidence = step.evidenceIds
+  const noDocuments = graph.evaluation.warnings.find(w => w.code === "NO_DOCUMENTS_REQUIRED" && w.nodeIds.includes(stepId))
+  const evidence = [...new Set([...step.evidenceIds, ...documentGroups.flatMap(g => g.items.flatMap(i => i.evidenceIds)), ...(noDocuments?.evidenceIds ?? [])])]
     .map((id) => view.evidenceById.get(id))
     .filter((e) => e !== undefined)
   const completion = view.completion.get(stepId)
@@ -261,6 +288,8 @@ export function StepDetails({
         </p>
       )}
 
+      {!sourceReview && planId && revision != null && onAsk && <StepRecovery
+        planId={planId} revision={revision} stepId={stepId} onAsk={onAsk} onDocuments={() => setTab("documents")} />}
       <Tabs
         value={sourceReview ? "sources" : tab}
         onValueChange={(v) => setTab(v as string)}
@@ -348,9 +377,15 @@ export function StepDetails({
 
         <TabsContent value="documents" className="mt-4 space-y-5 text-sm">
           {documentGroups.length === 0 ? (
-            <p className="text-muted-foreground">
-              Document requirements have not been established for this step.
-            </p>
+            <div className="space-y-3">
+              <p className="text-muted-foreground">{noDocuments
+                ? "The cited source says no documents are required for this step."
+                : "A document checklist has not been extracted for this step yet. This does not mean that no documents are needed."}</p>
+              {noDocuments && <Button variant="outline" onClick={() => setTab("sources")}>View supporting source</Button>}
+              {!noDocuments && planId && revision != null && <Button variant="outline" disabled={saving || checkingDocuments}
+                onClick={() => void checkDocuments()}>{checkingDocuments ? "Checking saved sources…" : "Check saved sources for documents"}</Button>}
+              {!noDocuments && onAsk && <Button variant="outline" onClick={() => onAsk("Which documents are required for this step? Please research missing details and cite official sources.")}>Ask about missing documents</Button>}
+            </div>
           ) : (
             documentGroups.map(({ group, items }) => (
               <fieldset key={group.id} className="space-y-2">
@@ -401,6 +436,7 @@ export function StepDetails({
               </fieldset>
             ))
           )}
+          {documentMessage && <p role="status" className="text-muted-foreground">{documentMessage}</p>}
           {documentGroups.length > 0 && (
             <p className="text-xs text-muted-foreground">
               Ticking a document only records that you have it. It does not

@@ -2,9 +2,10 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../../common/utils/asyncHandler.ts";
 import { CivicError, parse } from "./domain.ts";
-import { navigator, recover } from "./graph.ts";
+import { evaluate, navigator, recover } from "./graph.ts";
 import { CivicService, terminal } from "./service.ts";
 import { pipePlanChat } from "./chat-stream.ts";
+import { refreshDocuments } from "./documents.ts";
 import type {
   ChatInput,
   CreatePlanInput,
@@ -53,6 +54,7 @@ function page<T>(
 }
 export function civicRouter(service: () => CivicService, owner: Owner) {
   const router = Router();
+  const documentRefreshes = new Map<string, ReturnType<typeof refreshDocuments>>();
   router.use((req, _res, next) => {
     try {
       owner(req);
@@ -92,9 +94,7 @@ export function civicRouter(service: () => CivicService, owner: Owner) {
   router.get(
     "/",
     asyncHandler(async (req, res) => {
-      const records = await service().store.list(owner(req));
-      const plans = records
-        .map((r) => r.plan)
+      const plans = (await service().store.list(owner(req)))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id));
       const result = page(plans, pagination.parse(req.query), (p) => p.id, `plans:${owner(req)}`);
       res.json({
@@ -109,6 +109,8 @@ export function civicRouter(service: () => CivicService, owner: Owner) {
           updatedAt: p.updatedAt,
           procedureVersionId: p.procedureVersionId,
           jurisdictionId: p.jurisdictionId,
+          progress: evaluate(p.graphJson).evaluation.progress,
+          procedureTitle: p.graphJson.procedure?.title ?? null,
         })),
       });
     }),
@@ -283,6 +285,18 @@ export function civicRouter(service: () => CivicService, owner: Owner) {
       res.json(parse("Recovery", recover(r.plan.id, r.plan.revision, r.plan.graphJson, input)));
     }),
   );
+  router.post("/:planId/documents/refresh", asyncHandler(async (req, res) => {
+    const input = z.object({ expectedRevision: z.number().int().positive(), stepId: z.string().min(1).max(200) }).strict().parse(req.body);
+    const who = owner(req);
+    const key = `${who}:${req.params.planId}:${input.expectedRevision}:${input.stepId}`;
+    let pending = documentRefreshes.get(key);
+    if (!pending) {
+      pending = refreshDocuments(service(), who, req.params.planId, input.expectedRevision, input.stepId);
+      documentRefreshes.set(key, pending);
+    }
+    try { res.json(await pending); }
+    finally { if (documentRefreshes.get(key) === pending) documentRefreshes.delete(key); }
+  }));
   router.get(
     "/:planId/runs/:runId",
     asyncHandler(async (req, res) =>

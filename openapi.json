@@ -2024,6 +2024,87 @@
           }
         }
       }
+    },
+    "/api/plans/{planId}/documents/refresh": {
+      "post": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Recover a missing step document checklist from saved sources",
+        "description": "At most two model calls: extract and verify. No web research. Preserves steps, order and personal state. Rejects stale revisions or an active run.",
+        "security": [
+          {
+            "ClerkBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "planId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedRevision",
+                  "stepId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "stepId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated plan, or unchanged plan with an explanation when evidence is insufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "plan",
+                    "message"
+                  ],
+                  "properties": {
+                    "plan": {
+                      "$ref": "#/components/schemas/Plan"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or active run"
+          },
+          "404": {
+            "description": "Plan or step not found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3164,6 +3245,47 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "progress": {
+            "type": "object",
+            "properties": {
+              "completed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "percent": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "provisional": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "completed",
+              "total",
+              "percent",
+              "provisional"
+            ],
+            "additionalProperties": false
+          },
+          "procedureTitle": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
