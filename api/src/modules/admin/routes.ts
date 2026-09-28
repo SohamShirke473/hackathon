@@ -4,6 +4,7 @@ import { asyncHandler } from "../../common/utils/asyncHandler.ts";
 import { CivicError } from "../civic/domain.ts";
 import { AdminService } from "./service.ts";
 import { slug, authority } from "./store.ts";
+import type { AdminAnalytics } from "./analytics.ts";
 
 const pagination = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -32,7 +33,11 @@ function page<T>(rows: T[], limit: number, scope: string, key: (row: T) => strin
     },
   };
 }
-export function adminRouter(service: () => AdminService, admin: (req: Request) => string) {
+export function adminRouter(
+  service: () => AdminService,
+  admin: (req: Request) => string,
+  analytics: () => Promise<AdminAnalytics>,
+) {
   const router = Router();
   router.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -115,6 +120,12 @@ export function adminRouter(service: () => AdminService, admin: (req: Request) =
     "/content/:contentId/review",
     asyncHandler(async (req, res) => {
       res.json(await service().reviewContent(req.params.contentId, req.body));
+    }),
+  );
+  router.get(
+    "/analytics",
+    asyncHandler(async (_req, res) => {
+      res.json(await analytics());
     }),
   );
   router.get(

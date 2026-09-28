@@ -10,7 +10,16 @@ import type {
 export const adminKeys = {
   content: (filters: { reviewed?: boolean }) => ["admin", "content", filters] as const,
   registry: (filters: { authority?: string }) => ["admin", "registry", filters] as const,
+  analytics: ["admin", "analytics"] as const,
 };
+
+export function useAdminAnalytics() {
+  return useQuery({
+    queryKey: adminKeys.analytics,
+    queryFn: () => adminApi.getAnalytics(),
+    refetchOnWindowFocus: false,
+  });
+}
 
 export function useAdminContent(filters: { reviewed?: boolean } = {}) {
   return useQuery({

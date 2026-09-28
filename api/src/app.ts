@@ -19,8 +19,9 @@ import { civicService } from "./modules/civic/runtime.ts";
 import { CivicError } from "./modules/civic/domain.ts";
 import type { CivicService } from "./modules/civic/service.ts";
 import { adminRouter } from "./modules/admin/routes.ts";
-import { adminService, adminUserId } from "./modules/admin/runtime.ts";
+import { adminAnalytics, adminService, adminUserId } from "./modules/admin/runtime.ts";
 import type { AdminService } from "./modules/admin/service.ts";
+import type { AdminAnalytics } from "./modules/admin/analytics.ts";
 
 export function createApp(
   options: {
@@ -28,10 +29,14 @@ export function createApp(
     owner?: (req: Request) => string;
     adminService?: AdminService;
     adminOwner?: (req: Request) => string;
+    adminAnalytics?: () => Promise<AdminAnalytics>;
   } = {},
 ) {
   const env = loadEnv();
-  if ((options.service || options.owner || options.adminService || options.adminOwner) && env.NODE_ENV !== "test")
+  if (
+    (options.service || options.owner || options.adminService || options.adminOwner || options.adminAnalytics) &&
+    env.NODE_ENV !== "test"
+  )
     throw new Error("Injected service/identity is test-only");
   const app = express();
   app.set("trust proxy", env.AUTH_MODE === "local-test" ? false : 1);
@@ -117,7 +122,11 @@ export function createApp(
   );
   app.use(
     "/api/admin",
-    adminRouter(() => options.adminService ?? adminService(), options.adminOwner ?? adminUserId),
+    adminRouter(
+      () => options.adminService ?? adminService(),
+      options.adminOwner ?? adminUserId,
+      options.adminAnalytics ?? adminAnalytics,
+    ),
   );
 
   app.use(notFound);

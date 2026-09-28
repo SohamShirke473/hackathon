@@ -47,3 +47,18 @@ export type NewAdminRegistry = {
   description: string;
 };
 export type AdminRegistryEdit = Partial<Omit<NewAdminRegistry, "slug">> & { expectedVersion: number };
+
+/** Mirrors `AdminAnalytics` in `api/src/modules/admin/analytics.ts`. */
+export type AdminFunnelStage = { key: string; label: string; count: number };
+export type AdminFrequency = { text: string; count: number };
+export type AdminOutcomeCount = { key: string; count: number };
+export type AdminAnalytics = {
+  totalPlans: number;
+  funnel: AdminFunnelStage[];
+  topQueries: AdminFrequency[];
+  topKeywords: AdminFrequency[];
+  runIntents: AdminOutcomeCount[];
+  runOutcomes: AdminOutcomeCount[];
+  contentGaps: AdminOutcomeCount[];
+  generatedAt: string;
+};

@@ -183,3 +183,41 @@ test("Admin API: auth gate, content CRUD, registry CRUD, optimistic locking, URL
   await request(`/api/admin/source-registry/${registryInput.slug}`, admin, "GET", undefined, 404);
   await request("/api/admin/source-registry/missing-slug", admin, "DELETE", { expectedVersion: 0 }, 404);
 });
+
+test("Admin API: analytics endpoint is admin-gated and returns the injected summary", async (t) => {
+  const summary = {
+    totalPlans: 2,
+    funnel: [{ key: "created", label: "Plan created", count: 2 }],
+    topQueries: [{ text: "renew trade license", count: 2 }],
+    topKeywords: [{ text: "license", count: 2 }],
+    runIntents: [{ key: "generate", count: 2 }],
+    runOutcomes: [{ key: "graph_updated", count: 2 }],
+    contentGaps: [],
+    generatedAt: new Date().toISOString(),
+  };
+  const server = createApp({
+    adminService: new AdminService(new MemoryAdminStore()),
+    adminAnalytics: async () => summary,
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const [adminId] = ADMIN_USER_IDS;
+
+  const unauthenticated = await fetch(`${base}/api/admin/analytics`);
+  assert.equal(unauthenticated.status, 401);
+
+  const forbidden = await fetch(`${base}/api/admin/analytics`, {
+    headers: { Authorization: `Bearer ${token("user_not_an_admin")}` },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const ok = await fetch(`${base}/api/admin/analytics`, {
+    headers: { Authorization: `Bearer ${token(adminId)}` },
+  });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), summary);
+});

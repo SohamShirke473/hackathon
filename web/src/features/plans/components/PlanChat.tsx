@@ -2,13 +2,18 @@ import { useEffect, useRef, useState } from "react"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport, type UIMessage as SdkMessage } from "ai"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useTranslation } from "react-i18next"
 import {
   ExternalLink,
   Loader2,
   MessageCircle,
+  Mic,
+  MicOff,
   SendHorizontal,
   Sparkles,
   Square,
+  Volume2,
+  VolumeX,
 } from "lucide-react"
 import { Button } from "@/components/ui/button.tsx"
 import { Label } from "@/components/ui/label.tsx"
@@ -29,6 +34,25 @@ import { planKeys } from "../hooks.ts"
 import { ChatMarkdown } from "./ChatMarkdown.tsx"
 import { ResearchActivity } from "./ResearchActivity.tsx"
 import { mockChatResponse } from "@/lib/api/mock/chat-stream.ts"
+import { useSpeechRecognition } from "@/hooks/use-speech-recognition.ts"
+import { useSpeechSynthesis } from "@/hooks/use-speech-synthesis.ts"
+
+const SPEECH_LOCALES: Record<string, string> = {
+  en: "en-US",
+  hi: "hi-IN",
+  mr: "mr-IN",
+}
+
+function messageText(message: ChatMessage): string {
+  const streamed = message.parts.find((p) => p.type === "data-answer")
+  return (
+    streamed?.data.text ??
+    message.parts
+      .filter((p) => p.type === "text")
+      .map((p) => p.text)
+      .join("\n")
+  )
+}
 
 type ChatMessage = SdkMessage<
   UIMessage["metadata"],
@@ -125,6 +149,11 @@ function ChatBody({
   activeRunId: string | null
 }) {
   const queryClient = useQueryClient()
+  const { i18n } = useTranslation()
+  const speechLocale =
+    SPEECH_LOCALES[(i18n.language ?? "en").split("-")[0]] ?? "en-US"
+  const synthesis = useSpeechSynthesis(speechLocale)
+  const [autoSpeak, setAutoSpeak] = useState(false)
   const [runId, setRunId] = useState(activeRunId)
   const [stage, setStage] = useState(activeRunId ? "queued" : "")
   const [research, setResearch] = useState<ResearchProgress>()
@@ -133,6 +162,7 @@ function ChatBody({
   const [stopping, setStopping] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const followBottom = useRef(true)
+  const recognition = useSpeechRecognition(speechLocale, setDraft)
   const [transport] = useState(
     () =>
       new DefaultChatTransport<ChatMessage>({
@@ -216,8 +246,14 @@ function ChatBody({
         setResearch(part.data.research)
       }
     },
-    onFinish: ({ isDisconnect, isError }) => {
-      if (!isDisconnect && !isError) setRunId(null)
+    onFinish: ({ isDisconnect, isError, message }) => {
+      if (!isDisconnect && !isError) {
+        setRunId(null)
+        if (autoSpeak) {
+          const text = messageText(message)
+          if (text) synthesis.speak(message.id, text)
+        }
+      }
       refresh()
     },
     onError: refresh,
@@ -229,6 +265,7 @@ function ChatBody({
   }, [messages, stage, busy])
   const send = (text: string) => {
     if (!text.trim() || busy || stopping) return
+    if (recognition.listening) recognition.stop()
     setDraft("")
     setActionError("")
     setStage("queued")
@@ -256,6 +293,28 @@ function ChatBody({
   }
   return (
     <>
+      {synthesis.supported && (
+        <div className="flex shrink-0 items-center justify-end gap-2 border-b px-5 py-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 text-xs text-muted-foreground"
+            aria-pressed={autoSpeak}
+            onClick={() => {
+              if (autoSpeak) synthesis.cancel()
+              setAutoSpeak((v) => !v)
+            }}
+          >
+            {autoSpeak ? (
+              <Volume2 className="size-3.5" />
+            ) : (
+              <VolumeX className="size-3.5" />
+            )}
+            Read answers aloud
+          </Button>
+        </div>
+      )}
       <div
         ref={scrollRef}
         className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-5"
@@ -287,7 +346,12 @@ function ChatBody({
         )}
         <ol className="space-y-5">
           {messages.map((message) => (
-            <MessageBubble key={message.id} message={message} graph={graph} />
+            <MessageBubble
+              key={message.id}
+              message={message}
+              graph={graph}
+              synthesis={synthesis}
+            />
           ))}
         </ol>
         {research && <ResearchActivity research={research} />}
@@ -306,12 +370,16 @@ function ChatBody({
                   : "Preparing your answer…"}
           </p>
         )}
-        {(error || actionError) && (
+        {(error || actionError || recognition.error) && (
           <div
             role="alert"
             className="mt-4 rounded-lg border border-destructive/30 p-3 text-sm"
           >
-            <p>{actionError || error?.message}</p>
+            <p>
+              {actionError ||
+                error?.message ||
+                `Voice input failed (${recognition.error}).`}
+            </p>
             {runId && (
               <Button
                 variant="outline"
@@ -351,9 +419,38 @@ function ChatBody({
                 send(draft)
               }
             }}
-            placeholder="Ask about a step, documents or fees…"
-            className="max-h-40 min-h-12 min-w-0 flex-1 resize-y rounded-xl border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            placeholder={
+              recognition.listening
+                ? "Listening…"
+                : "Ask about a step, documents or fees…"
+            }
+            className={cn(
+              "max-h-40 min-h-12 min-w-0 flex-1 resize-y rounded-xl border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              recognition.listening && "border-primary"
+            )}
           />
+          {recognition.supported && (
+            <Button
+              type="button"
+              variant={recognition.listening ? "default" : "outline"}
+              size="icon"
+              className="size-11 shrink-0"
+              disabled={busy || stopping}
+              aria-pressed={recognition.listening}
+              aria-label={
+                recognition.listening ? "Stop voice input" : "Start voice input"
+              }
+              onClick={() =>
+                recognition.listening ? recognition.stop() : recognition.start()
+              }
+            >
+              {recognition.listening ? (
+                <MicOff className="animate-pulse" />
+              ) : (
+                <Mic />
+              )}
+            </Button>
+          )}
           {busy ? (
             <Button
               type="button"
@@ -388,18 +485,16 @@ function ChatBody({
 function MessageBubble({
   message,
   graph,
+  synthesis,
 }: {
   message: ChatMessage
   graph: Graph
+  synthesis: ReturnType<typeof useSpeechSynthesis>
 }) {
   const isUser = message.role === "user"
   const streamed = message.parts.find((p) => p.type === "data-answer")
-  const text =
-    streamed?.data.text ??
-    message.parts
-      .filter((p) => p.type === "text")
-      .map((p) => p.text)
-      .join("\n")
+  const text = messageText(message)
+  const speaking = synthesis.speakingId === message.id
   const sources = [
     ...new Map(
       (message.metadata?.evidenceIds ?? [])
@@ -416,8 +511,27 @@ function MessageBubble({
         isUser ? "items-end" : "items-start"
       )}
     >
-      <span className="mb-1.5 text-xs font-medium text-muted-foreground">
+      <span className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {isUser ? "You" : "Plan assistant"}
+        {!isUser && synthesis.supported && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-6 text-muted-foreground"
+            aria-pressed={speaking}
+            aria-label={speaking ? "Stop reading answer" : "Read answer aloud"}
+            onClick={() =>
+              speaking ? synthesis.cancel() : synthesis.speak(message.id, text)
+            }
+          >
+            {speaking ? (
+              <VolumeX className="size-3.5" />
+            ) : (
+              <Volume2 className="size-3.5" />
+            )}
+          </Button>
+        )}
       </span>
       <div
         className={cn(

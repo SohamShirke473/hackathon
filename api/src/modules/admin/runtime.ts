@@ -5,6 +5,8 @@ import { getDb } from "../../db/client.ts";
 import { CivicError } from "../civic/domain.ts";
 import { AdminService } from "./service.ts";
 import { PostgresAdminStore } from "./store.ts";
+import { computeAdminAnalytics, type AdminAnalytics } from "./analytics.ts";
+import { PostgresAnalyticsStore, type AnalyticsStore } from "./analytics-store.ts";
 
 // Hardcoded on purpose: no admin flag/env var. Adding an admin requires an
 // engineer to edit this file and redeploy. Exported so tests can exercise
@@ -35,4 +37,13 @@ let instance: AdminService | undefined;
 export function adminService(): AdminService {
   if (!instance) instance = new AdminService(new PostgresAdminStore(getDb()));
   return instance;
+}
+
+let analyticsStoreInstance: AnalyticsStore | undefined;
+function analyticsStore(): AnalyticsStore {
+  if (!analyticsStoreInstance) analyticsStoreInstance = new PostgresAnalyticsStore(getDb());
+  return analyticsStoreInstance;
+}
+export async function adminAnalytics(): Promise<AdminAnalytics> {
+  return computeAdminAnalytics(await analyticsStore().listActivePlans());
 }

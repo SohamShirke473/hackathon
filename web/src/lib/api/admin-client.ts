@@ -8,6 +8,7 @@
 import { env } from "../../env.ts";
 import { getSessionToken } from "./auth-token.ts";
 import type {
+  AdminAnalytics,
   AdminContent,
   AdminContentEdit,
   AdminContentList,
@@ -87,4 +88,6 @@ export const adminApi = {
     request<AdminSourceRegistryEntry>(`/api/admin/source-registry/${slug}`, { method: "PATCH", body: input }),
   deleteRegistry: (slug: string, input: { expectedVersion: number }) =>
     request<{ deleted: true }>(`/api/admin/source-registry/${slug}`, { method: "DELETE", body: input }),
+
+  getAnalytics: () => request<AdminAnalytics>("/api/admin/analytics"),
 };
