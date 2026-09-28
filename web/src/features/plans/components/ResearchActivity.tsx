@@ -4,7 +4,7 @@ import type { ResearchProgress } from '@/lib/api/types.ts';
 const labels = {
   queued: 'Waiting', searching: 'Finding references', assessing: 'Comparing references',
   extracting: 'Reading selected sources', completed: 'Evidence gathered',
-  partial: 'Finished with gaps', failed: 'Could not complete',
+  partial: 'Finished', failed: 'Could not complete',
 };
 
 export function ResearchActivity({ research }: { research?: ResearchProgress }) {
