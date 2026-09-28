@@ -22,6 +22,21 @@ export const reportSchema = z.object({
   unknowns: z.array(z.string().max(500)).max(8),
   conflicts: z.array(z.string().max(500)).max(6),
 });
+/** A missing optional notes array must not discard independently valid findings. */
+export function normalizeResearchReport(input: unknown): z.infer<typeof reportSchema> {
+  const raw = z.object({ findings: z.array(z.unknown()) }).passthrough().parse(input);
+  const notes = (value: unknown, limit: number) => (Array.isArray(value) ? value : [])
+    .map(item => typeof item === "string" ? item : item && typeof item === "object"
+      ? Object.values(item).filter(v => typeof v === "string").join("; ") : "")
+    .filter(Boolean).slice(0, limit).map(item => item.slice(0, 500));
+  return reportSchema.parse({
+    findings: raw.findings.flatMap(item => {
+      const parsed = reportSchema.shape.findings.element.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    }).slice(0, 12),
+    unknowns: notes(raw.unknowns, 8), conflicts: notes(raw.conflicts, 6),
+  });
+}
 export const gapSchema = z.object({ task: taskSchema.nullable(), reason: z.string().max(700) });
 export const answerSchema = z.object({
   answer: z.string().min(1).max(12000),

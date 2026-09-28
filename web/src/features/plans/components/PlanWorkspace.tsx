@@ -29,7 +29,11 @@ interface PlanWorkspaceProps {
 }
 
 /** Content grows with the page; the map keeps its own usable canvas size. */
-export function PlanWorkspace({
+export function PlanWorkspace(props: PlanWorkspaceProps) {
+  return <PlanWorkspaceContent key={props.plan.id} {...props} />
+}
+
+function PlanWorkspaceContent({
   plan,
   saving,
   updateError,
@@ -75,6 +79,7 @@ export function PlanWorkspace({
   const isSample = graph.dataMode === "synthetic"
   const isResearch = graph.dataMode === "research"
   const sourceReview = warnings.some((w) => w.code === "SOURCE_REVIEW_ONLY")
+  const draft = warnings.some((w) => w.code === "DRAFT_PROCEDURE")
   const connectionCount = new Set(
     graph.edges
       .filter((e) => view.nodeById.get(e.sourceNodeId)?.kind === "step")
@@ -116,7 +121,7 @@ export function PlanWorkspace({
           <p className="text-xs font-semibold tracking-wider text-primary uppercase">
             {sourceReview
               ? "Your research · Source collection"
-              : "Your research · Procedure roadmap"}
+              : draft ? "Your research · Draft roadmap" : "Your research · Procedure roadmap"}
           </p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight sm:text-[28px]">
             {plan.title}
@@ -141,16 +146,16 @@ export function PlanWorkspace({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PlanChat planId={plan.id} graph={graph} />
-          {!sourceReview && <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)}>
+          <Tabs value={mode} onValueChange={(v) => setMode(v as ViewMode)}>
             <TabsList className="h-11" aria-label="How to show the steps">
               <TabsTrigger value="map" className="px-3">
-                <Network /> Map
+                <Network /> Graph
               </TabsTrigger>
               <TabsTrigger value="checklist" className="px-3">
-                <ListChecks /> Checklist
+                <ListChecks /> Tiles
               </TabsTrigger>
             </TabsList>
-          </Tabs>}
+          </Tabs>
         </div>
       </header>
 
@@ -159,7 +164,7 @@ export function PlanWorkspace({
           label={sourceReview ? "Source cards" : "Procedure steps"}
           value={view.steps.length}
         />
-        <Metric label="Recorded connections" value={connectionCount} />
+        <Metric label={draft ? "Suggested connections" : "Recorded connections"} value={connectionCount} />
         <Metric label="Unique sources" value={sourceCount} />
       </div>
 
@@ -215,7 +220,8 @@ export function PlanWorkspace({
                   : "Some details still need checking."}
               </p>
               <p className="mt-1 text-muted-foreground">
-                {!connectionCount
+                {draft ? "Your roadmap is ready to explore. Steps and their suggested order still need review."
+                  : !connectionCount
                   ? "No order is established between these cards. Arrows appear only when the saved evidence supports a dependency."
                   : "Select a step to inspect its evidence and any remaining requirements."}
               </p>
@@ -247,7 +253,7 @@ export function PlanWorkspace({
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section
-          aria-label={sourceReview ? "Research sources" : mode === "map" ? "Steps map" : "Steps checklist"}
+          aria-label={mode === "map" ? "Steps map" : "Steps checklist"}
           className="flex min-w-0 flex-col gap-2"
         >
           <div className="mb-1 flex items-center justify-between gap-3">
@@ -263,12 +269,12 @@ export function PlanWorkspace({
               <p className="text-xs font-semibold tracking-wide text-primary uppercase">Start · Your goal</p>
               <p className="mt-1 font-semibold">{plan.title}</p>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Follow the arrows from prerequisites to the actions they unlock.
-                Numbers help you find steps; they do not add requirements. Unconnected steps have no confirmed order.
+                {draft ? "Follow the suggested flow and select any step for details. You can track your progress while checking the procedure."
+                  : "Follow the arrows from prerequisites to the actions they unlock. Numbers help you find steps; they do not add requirements. Unconnected steps have no confirmed order."}
               </p>
             </div>
           )}
-          {!sourceReview && mode === "map" ? (
+          {mode === "map" ? (
             <>
               <div className="h-[min(65svh,640px)] min-h-[420px]">
                 <RoadmapGraph
@@ -279,7 +285,7 @@ export function PlanWorkspace({
                   onSelectStep={selectStep}
                 />
               </div>
-              <Legend />
+              {!sourceReview && <Legend draft={draft} />}
               <p className="px-1 text-xs text-muted-foreground">
                 Select a step for details. Drag its grip to reposition it, drag empty space to pan, and use + / − to zoom.
               </p>
@@ -328,7 +334,7 @@ function Metric({ label, value }: { label: string; value: number }) {
   )
 }
 
-function Legend() {
+function Legend({ draft = false }: { draft?: boolean }) {
   return (
     <ul
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-muted-foreground"
@@ -345,7 +351,7 @@ function Legend() {
         </li>
       ))}
       <li className="inline-flex items-center gap-1.5">
-        <span aria-hidden="true">→</span> Prerequisite to next action
+        <span aria-hidden="true">→</span> {draft ? "Suggested next step" : "Prerequisite to next action"}
       </li>
       <li className="inline-flex items-center gap-1.5">
         <svg width="20" height="6" aria-hidden="true">

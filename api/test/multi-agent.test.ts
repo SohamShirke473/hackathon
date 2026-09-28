@@ -14,6 +14,9 @@ const { MemoryStore } = await import("../src/modules/civic/store.ts");
 const { researchWorkflow } = await import("../src/modules/civic/worker.ts");
 const { ResearchLedger } = await import("../src/modules/civic/research-ledger.ts");
 const { sourcePassages, findingsGraph, retainValidFindings } = await import("../src/modules/civic/findings.ts");
+const { draftRoadmap } = await import("../src/modules/civic/draft-roadmap.ts");
+const { normalizeResearchReport } = await import("../src/modules/civic/research-types.ts");
+const { completionChecks } = await import("../src/modules/civic/completion.ts");
 const { id, parse } = await import("../src/modules/civic/domain.ts");
 const checkpoint = async <T>(_name: string, task: () => Promise<T>) => task();
 const result = (name: string, input: unknown): Decision => ({ calls: [{ id: id(), name, input }], text: "", messages: [] });
@@ -207,12 +210,87 @@ test("follow-up research is read-only and sufficient saved evidence needs no ret
   assert.equal(calls.searches, before);
 });
 
-test("rejected synthesis never becomes a procedural answer; raw source cards are labelled", async () => {
+test("rejected verification preserves a labelled draft with suggested connections and progress", async () => {
   const { service, plan, runId } = await prepared();
   await researchWorkflow(service, scripted({ reject: true }), fakeRetrieval().retrieval, checkpoint, plan.id, runId);
   const record = await service.get("alice", plan.id);
-  assert.ok(record.plan.graphJson.evaluation.warnings.some(w => w.code === "SOURCE_REVIEW_ONLY"));
-  assert.ok(record.plan.graphJson.nodes.every(n => n.title.startsWith("Review source:")));
+  const graph = record.plan.graphJson;
+  assert.ok(graph.evaluation.warnings.some(w => w.code === "DRAFT_PROCEDURE"));
+  assert.ok(!graph.evaluation.warnings.some(w => w.code === "SOURCE_REVIEW_ONLY"));
+  assert.equal(graph.nodes.length, 2);
+  assert.equal(graph.edges.length, 1);
+  assert.ok(graph.requirementGroups.every(g => g.classification === "recommended"));
+  assert.ok([...completionChecks(graph).values()].every(c => c.canComplete));
+});
+
+test("report notes can be missing or structured without dropping valid findings", () => {
+  const finding = { claim: "Collect the form", citations: [{ sourceId: sampleSource.id, passageId: sourcePassages(sampleSource)[0].id }] };
+  const report = normalizeResearchReport({ findings: [finding, { claim: "malformed" }], conflicts: [{ detail: "Two different fees" }] });
+  assert.deepEqual(report.findings, [finding]);
+  assert.deepEqual(report.unknowns, []);
+  assert.deepEqual(report.conflicts, ["Two different fees"]);
+});
+
+test("a verifier outage preserves the proposed roadmap without repeating synthesis", async () => {
+  const { service, plan, runId } = await prepared();
+  const base = scripted();
+  let syntheses = 0;
+  const model: ModelDriver = { async decide(messages, signal, mode) {
+    if (mode === "synthesize") syntheses++;
+    if (mode === "verify") throw new Error("Verifier timed out");
+    return base.decide(messages, signal, mode);
+  } };
+  await researchWorkflow(service, model, fakeRetrieval().retrieval, checkpoint, plan.id, runId);
+  const record = await service.get("alice", plan.id);
+  assert.equal(record.runs[runId].run.status, "completed");
+  assert.equal(record.plan.graphJson.nodes.length, 2);
+  assert.equal(record.plan.graphJson.edges.length, 1);
+  assert.equal(syntheses, 1);
+});
+
+test("drafts keep uncited steps without inventing evidence and discard cyclic connections", async () => {
+  const { plan } = await prepared("ask");
+  const graph = draftRoadmap(plan, { steps: [
+    { title: "Prepare", description: "Prepare an application", citation: { sourceId: "invented", passageId: "invented" } },
+    { title: "Submit", description: "Submit the application" },
+    { title: "Track", description: "Track its progress" },
+  ], dependencies: [{ before: 0, after: 1 }, { before: 1, after: 0 }, { before: 99, after: 2 }] }, [sampleSource]);
+  assert.equal(graph.nodes.length, 3);
+  assert.equal(graph.edges.length, 2);
+  assert.equal(graph.evidence.length, 0);
+  assert.ok(graph.edges.every(e => e.evidenceIds.length === 0));
+  parse("Graph", graph);
+});
+
+test("bad passage references retain the complete proposal as a draft instead of losing the graph", async () => {
+  const { service, plan, runId } = await prepared();
+  const base = scripted();
+  const model: ModelDriver = { async decide(messages, signal, mode) {
+    const decision = await base.decide(messages, signal, mode);
+    if (mode === "synthesize") {
+      const input = decision.calls[0].input as { steps: Array<{ citation: { passageId: string } }> };
+      input.steps[1].citation = { ...input.steps[1].citation, passageId: "missing-passage" };
+    }
+    return decision;
+  } };
+  await researchWorkflow(service, model, fakeRetrieval().retrieval, checkpoint, plan.id, runId);
+  const { plan: saved } = await service.get("alice", plan.id);
+  assert.equal(saved.graphJson.nodes.length, 2);
+  assert.equal(saved.graphJson.edges.length, 1);
+  assert.ok(saved.graphJson.evaluation.warnings.some(w => w.code === "DRAFT_PROCEDURE"));
+  assert.equal(saved.graphJson.nodes[1].evidenceIds.length, 0);
+});
+
+test("a total research outage still returns an explicitly general draft checklist", async () => {
+  const { service, plan, runId } = await prepared();
+  const model: ModelDriver = { async decide() { throw new Error("Model unavailable"); } };
+  await researchWorkflow(service, model, fakeRetrieval({ fail: true }).retrieval, checkpoint, plan.id, runId);
+  const record = await service.get("alice", plan.id);
+  assert.equal(record.runs[runId].run.status, "completed");
+  assert.equal(record.plan.graphJson.nodes.length, 5);
+  assert.equal(record.plan.graphJson.edges.length, 4);
+  assert.match(record.plan.graphJson.evaluation.warnings[0].message, /General application checklist/);
+  assert.equal(record.plan.graphJson.evidence.length, 0);
 });
 
 test("cancellation prevents new reservations and committing a completed answer", async () => {

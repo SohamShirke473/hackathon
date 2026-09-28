@@ -4,11 +4,12 @@ import { logger } from "../../config/logger.ts";
 import type { ModelDriver, ModelMode } from "./agent.ts";
 import type { Graph, Run } from "./contracts.ts";
 import { CivicError, fingerprint } from "./domain.ts";
-import { findingsGraph, retainValidFindings, modelSourcePassages, sourcePassages, sourceReviewGraph } from "./findings.ts";
+import { findingsGraph, retainValidFindings, modelSourcePassages, sourcePassages } from "./findings.ts";
+import { draftRoadmap, savedDraftProposal } from "./draft-roadmap.ts";
 import type { ExtractedSource } from "./graph.ts";
 import type { Retrieval } from "./providers.ts";
 import { ResearchLedger } from "./research-ledger.ts";
-import { answerSchema, gapSchema, reportSchema, researchPlanSchema, selectionSchema,
+import { answerSchema, gapSchema, normalizeResearchReport, researchPlanSchema, selectionSchema,
   type ResearchReport, type ResearchTask } from "./research-types.ts";
 import type { CivicService } from "./service.ts";
 import type { Checkpoint } from "./worker.ts";
@@ -165,7 +166,7 @@ export async function multiAgentWorkflow(
     try {
       const available = [...new Map([...known.values(), ...await sources()].map(s => [s.id, s])).values()];
       const decision = await call(`${task.id}:report`, "research-report", { task, confirmedContext: context.brief, sources: researchSourceView(available) });
-      const proposed = reportSchema.parse(decision.calls.find(c => c.name === "reportResearch")?.input);
+      const proposed = normalizeResearchReport(decision.calls.find(c => c.name === "reportResearch")?.input);
       const supported = proposed.findings.filter(f => f.citations.every(c => available.some(s => s.id === c.sourceId && sourcePassages(s).some(p => p.id === c.passageId))));
       report = { ...proposed, taskId: task.id, findings: supported, unknowns: [...proposed.unknowns, ...unknowns] };
       if (supported.length !== proposed.findings.length) report.unknowns.push("Some proposed findings had invalid citations and were omitted.");
@@ -231,6 +232,8 @@ export async function multiAgentWorkflow(
         } else {
           const parsed = retainValidFindings(decision.calls.find(c => c.name === "submitFindings")?.input);
           graph = findingsGraph(context.plan, parsed, collected.sources);
+          if (graph.nodes.length < parsed.steps.length || (graph.nodes.length > 1 && !graph.edges.length))
+            throw new Error("Preserve the complete proposed workflow as a draft when citation checks leave it incomplete");
           for (const source of collected.sources.filter(s => s.partial && graph!.evidence.some(e => e.sourceId === s.id)))
             graph.evaluation.warnings.push({ code: "INCOMPLETE_SOURCE", message: `Only partial text was available for ${source.title}.`,
               nodeIds: [], evidenceIds: graph.evidence.filter(e => e.sourceId === source.id).map(e => e.id) });
@@ -270,13 +273,19 @@ export async function multiAgentWorkflow(
       }));
     }
     feedback = result.error;
+    // The saved proposal can be shown immediately as a draft; do not spend the
+    // remaining window repeating synthesis after a verifier or citation failure.
+    if (context.intent !== "ask") break;
   }
-  await notice("A complete answer could not be grounded within the finalization allowance. Available source text was preserved.");
+  await notice(context.intent === "ask"
+    ? "A complete answer could not be grounded within the finalization allowance. Available source text was preserved."
+    : "A draft roadmap is available. Some details still need review.");
   return checkpoint("multi-partial-commit", async () => {
-    const graph = context.intent === "ask" ? null : sourceReviewGraph(context.plan, collected.sources);
+    const graph = context.intent === "ask" ? null : draftRoadmap(context.plan,
+      savedDraftProposal((await ledger.state()).operations), collected.sources);
     return service.finish(planId, runId, {
       outcome: graph ? "graph_updated" : "insufficient_evidence",
-      text: graph ? "The research found readable sources, but a reliable procedure could not be verified within the limits. Review the source cards; they are not established requirements."
+      text: graph ? "Your draft roadmap is ready. Steps and arrows show a suggested workflow that still needs review.\n\n" + graph.nodes.map((node, i) => `${i + 1}. **${node.title}**\n\n${node.description}`).join("\n\n")
         : context.intent === "ask"
           ? "Sorry, I can't currently process this question — live research didn't finish in time. Please try again, or check the source links on the relevant step."
           : "I could not verify a complete answer within this research allowance. The saved plan remains unchanged; missing details should be checked in the original sources.",
