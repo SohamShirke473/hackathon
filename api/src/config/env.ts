@@ -30,6 +30,11 @@ const envSchema = z
     RESEARCH_MAX_AGENTS: z.coerce.number().int().min(1).max(3).default(3),
     RESEARCH_DEADLINE_MS: z.coerce.number().int().min(1000).max(300000).default(90000),
     RESEARCH_FINALISE_MS: z.coerce.number().int().min(1000).max(180000).default(60000),
+    // Chat follow-ups ("ask") get a much shorter budget than full roadmap generation:
+    // saved evidence already answers most questions, so a slow live-research fallback
+    // should fail fast with an apology instead of running for minutes.
+    RESEARCH_ASK_DEADLINE_MS: z.coerce.number().int().min(1000).max(120000).default(40000),
+    RESEARCH_ASK_FINALISE_MS: z.coerce.number().int().min(1000).max(60000).default(20000),
     RESEARCH_CALL_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(25000),
     RESEARCH_MAX_MODEL_CALLS: z.coerce.number().int().min(4).max(30).default(18),
     FIRECRAWL_MAX_CREDITS_PER_RUN: z.coerce.number().int().min(0).max(20).default(3),

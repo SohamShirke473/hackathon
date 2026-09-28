@@ -11,7 +11,7 @@ import { CivicService } from "./service.ts";
 import { fallbackIntakeQuestions, validateIntakeQuestions } from "./research-brief.ts";
 import { findingsGraph, findingsSchema, modelSourcePassages, sourceReviewGraph } from "./findings.ts";
 import type { KnowledgeResult } from "./rag.ts";
-import { answerPlan } from "./chat.ts";
+import { tryAnswerFromSavedEvidence } from "./chat.ts";
 import { multiAgentWorkflow } from "./multi-agent.ts";
 
 export type Checkpoint = <T>(name: string, task: () => Promise<T>) => Promise<T>;
@@ -78,10 +78,28 @@ export async function researchWorkflow(
   });
   const job = initial.job,
     plan = initial.plan;
-  if (env.MULTI_AGENT_ENABLED && retrieval.preview && ["generate", "revise", "ask"].includes(job.run.intent))
+  if (job.run.intent === "ask") {
+    // Saved plan evidence is free and fast: try it before ever touching live
+    // research. Only escalate to the (slower, budget-capped) multi-agent
+    // search pipeline when saved evidence genuinely can't answer the question.
+    if (model.streamAnswer) {
+      const saved = await tryAnswerFromSavedEvidence(service, model, checkpoint, planId, runId);
+      if (saved.ok)
+        return checkpoint("chat-commit", () =>
+          service.finish(planId, runId, { outcome: "answer_only", text: saved.text, evidenceIds: saved.evidenceIds }),
+        );
+    }
+    if (env.MULTI_AGENT_ENABLED && retrieval.preview)
+      return multiAgentWorkflow(service, model, retrieval, checkpoint, planId, runId);
+    return checkpoint("chat-insufficient-evidence", () =>
+      service.finish(planId, runId, {
+        outcome: "insufficient_evidence",
+        text: "I couldn’t verify an answer from this plan’s saved sources. Please check the source links on the relevant step or ask a more specific question.",
+      }),
+    );
+  }
+  if (env.MULTI_AGENT_ENABLED && retrieval.preview && ["generate", "revise"].includes(job.run.intent))
     return multiAgentWorkflow(service, model, retrieval, checkpoint, planId, runId);
-  if (job.run.intent === "ask" && model.streamAnswer)
-    return answerPlan(service, model, checkpoint, planId, runId);
   if (job.run.intent === "intake") {
     // No source registry or retrieval is needed to ask for user context.
     const questions = await checkpoint("intake-model", async () => {
@@ -316,7 +334,7 @@ export async function researchWorkflow(
     knowledgeLookups++;
     initialKnowledge = await lookupKnowledge(goal, "initial-knowledge");
   }
-  if (!initialKnowledge.sources.length && !reusedSources.length && job.run.intent !== "ask" && remainingResearchTurns > 0 && goal.length >= 3) {
+  if (!initialKnowledge.sources.length && !reusedSources.length && remainingResearchTurns > 0 && goal.length >= 3) {
     const query = goal.slice(0, 500);
     const scopes = (["curated", "discover"] as const)
       .filter((scope) => scope === "discover" || sites.length)
@@ -514,7 +532,7 @@ export async function researchWorkflow(
       const key = `tool-${turn}-${index}`;
       let output: unknown;
       if (call.name === "requestClarification") {
-        if (job.run.intent !== "ask" && readableSources.length) {
+        if (readableSources.length) {
           synthesisRequested = true;
           output = {
             error: "Use the saved context to submit a partial graph; keep unresolved facts unknown.",
@@ -594,7 +612,6 @@ export async function researchWorkflow(
           continue;
         }
         if (
-          job.run.intent !== "ask" &&
           value.outcome === "insufficient_evidence" &&
           !partialRequested &&
           turn < remainingResearchTurns + wrapUpTurns - 1
@@ -611,10 +628,11 @@ export async function researchWorkflow(
           }
         }
         // answer_only only makes sense for "ask" intent (answering from an already-saved
-        // roadmap); a generate/revise run must produce a graph, a clarification or an
-        // explicit coverage gap. Reject and let the model retry with unsupported or
+        // roadmap), which never reaches this legacy generate/revise pipeline; a
+        // generate/revise run must produce a graph, a clarification or an explicit
+        // coverage gap. Reject and let the model retry with unsupported or
         // insufficient_evidence instead of crashing the run over its own wording choice.
-        if (job.run.intent !== "ask" && value.outcome === "answer_only") {
+        if (value.outcome === "answer_only") {
           output = {
             error:
               'answer_only is only valid for "ask" intent. This run must end with a graph, requestClarification, or finishWithoutGraph using outcome "unsupported" or "insufficient_evidence" — resubmit with one of those and the same message if it still applies.',
@@ -624,44 +642,6 @@ export async function researchWorkflow(
         }
         if (failedExtractions > 0 && extractionCount === failedExtractions)
           throw new CivicError(502, "EXTRACTION_UNAVAILABLE", "No requested source could be extracted");
-        if (value.outcome === "answer_only") {
-          const verification = await checkpoint(`${key}-answer-grounding`, async () => {
-            const current = await check();
-            return decided(
-              model,
-              `${key}-answer-grounding`,
-              [
-                {
-                  role: "user",
-                  content: JSON.stringify({
-                    task: "Verify this answer uses only the provided saved evidence and extracted sources. Reject invented civic instructions or unsupported fees, offices, conditions, or timelines. General requests for context are allowed.",
-                    answer: value.message,
-                    evidence: leanEvidence(plan.graphJson.evidence),
-                    sources: current.runs[runId].sources.map((s) =>
-                      modelFacingSource(s, env.MODEL_SOURCE_CHARS),
-                    ),
-                  }),
-                },
-              ],
-              signal(),
-              "verify",
-            );
-          });
-          const verdict = z
-            .object({ supported: z.boolean(), reasons: z.array(z.string()) })
-            .parse(verification.calls.find((c) => c.name === "verify")?.input);
-          if (!verdict.supported) {
-            // Not grounded: reject and let the model retry rather than crashing the run —
-            // the grounding guarantee stays intact, but a recoverable disagreement no
-            // longer discards everything already found.
-            output = {
-              error: "This answer could not be grounded in the provided evidence/sources.",
-              reasons: verdict.reasons,
-            };
-            work[index] ??= async () => output;
-            continue;
-          }
-        }
         return checkpoint(key, () =>
           service.finish(planId, runId, {
             outcome: value.outcome,
@@ -824,7 +804,6 @@ export async function researchWorkflow(
       } else if (call.name === "searchKnowledge") {
         const parsed = z.object({ query: z.string().min(3).max(2000) }).safeParse(call.input);
         if (!env.RAG_ENABLED || !retrieval.searchKnowledge) output = { error: "RAG is disabled. Use web research." };
-        else if (job.run.intent === "ask") output = { error: "Answer this follow-up from the saved plan evidence only." };
         else if (wrapUp) output = { error: "Retrieval is closed. Synthesize the saved evidence." };
         else if (!parsed.success) output = { error: "searchKnowledge needs a query of 3-2000 characters." };
         else if (knowledgeLookups >= env.RAG_MAX_LOOKUPS) output = { error: "RAG lookup allowance exhausted. Use saved evidence or remaining web searches." };

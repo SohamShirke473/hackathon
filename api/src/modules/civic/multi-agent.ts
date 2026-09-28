@@ -78,7 +78,9 @@ export async function multiAgentWorkflow(
       const decision = await call("primary-plan", "research-plan", {
         request: context.request, originalQuery: context.plan.originalQuery, confirmedContext: context.brief,
         history: context.history, intent: context.intent, maxAgents: env.RESEARCH_MAX_AGENTS,
-        savedEvidence: context.plan.graphJson.evidence, sources: researchSourceView(await sources()),
+        savedEvidence: context.plan.graphJson.evidence,
+        savedSteps: context.intent === "ask" ? context.plan.graphJson.nodes : undefined,
+        sources: researchSourceView(await sources()),
       });
       const result = researchPlanSchema.parse(decision.calls.find(c => c.name === "delegateResearch")?.input);
       if (result.tasks.length || context.intent === "ask") return result.tasks.slice(0, env.RESEARCH_MAX_AGENTS);
@@ -204,7 +206,9 @@ export async function multiAgentWorkflow(
         await service.progress(planId, runId, "resolving");
         const decision = await call(`final-answer:${attempt}`, context.intent === "ask" ? "research-answer" : "synthesize", {
           request: context.request, goal: context.plan.originalQuery, researchBrief: context.brief, history: context.history,
-          savedEvidence: context.plan.graphJson.evidence, sources: view, reports: collected.state.reports,
+          savedEvidence: context.plan.graphJson.evidence,
+          savedSteps: context.intent === "ask" ? context.plan.graphJson.nodes : undefined,
+          sources: view, reports: collected.state.reports,
           limitations: collected.state.notice, feedback,
         }, true);
         let graph: Graph | undefined;
@@ -212,7 +216,15 @@ export async function multiAgentWorkflow(
         let evidence: unknown;
         if (context.intent === "ask") {
           const parsed = answerSchema.parse(decision.calls.find(c => c.name === "deliverResearchAnswer")?.input);
-          if (!parsed.citations.every(c => view.some(s => s.id === c.sourceId && s.passages.some(p => p.id === c.passageId))))
+          // Saved plan evidence has no passage granularity (it was copied verbatim
+          // into the roadmap, not chunked into passages), so a citation grounded in
+          // it is valid by sourceId alone; only freshly-collected sources need a
+          // matching passageId.
+          const savedSourceIds = new Set(context.plan.graphJson.evidence.map(e => e.sourceId));
+          if (!parsed.citations.every(c =>
+            savedSourceIds.has(c.sourceId) ||
+            view.some(s => s.id === c.sourceId && s.passages.some(p => p.id === c.passageId))
+          ))
             throw new Error("Answer references an unavailable passage");
           answer = parsed.answer;
           evidence = { saved: context.plan.graphJson.evidence, sources: view };
@@ -265,7 +277,9 @@ export async function multiAgentWorkflow(
     return service.finish(planId, runId, {
       outcome: graph ? "graph_updated" : "insufficient_evidence",
       text: graph ? "The research found readable sources, but a reliable procedure could not be verified within the limits. Review the source cards; they are not established requirements."
-        : "I could not verify a complete answer within this research allowance. The saved plan remains unchanged; missing details should be checked in the original sources.",
+        : context.intent === "ask"
+          ? "Sorry, I can't currently process this question — live research didn't finish in time. Please try again, or check the source links on the relevant step."
+          : "I could not verify a complete answer within this research allowance. The saved plan remains unchanged; missing details should be checked in the original sources.",
       ...(graph ? { graph } : {}),
     });
   });

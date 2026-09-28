@@ -168,7 +168,12 @@ test("parallel reservations cannot exceed the shared allowance and replay does n
 test("research timeout aborts slow work and leaves a separate finalization window", async () => {
   const { service, plan, runId } = await prepared("ask");
   await service.activate(plan.id, runId);
-  const ledger = new ResearchLedger(service, plan.id, runId, { ...loadEnv(), RESEARCH_DEADLINE_MS: 50 });
+  // This ledger is for an "ask" run, which is deadlined by RESEARCH_ASK_DEADLINE_MS, not
+  // RESEARCH_DEADLINE_MS (that one governs generate/revise runs) — override both so the
+  // test exhausts its deadline immediately regardless of which run kind it is.
+  const ledger = new ResearchLedger(service, plan.id, runId, {
+    ...loadEnv(), RESEARCH_DEADLINE_MS: 50, RESEARCH_ASK_DEADLINE_MS: 50,
+  });
   await ledger.init();
   let aborted = false;
   await assert.rejects(ledger.operation("slow", "search", signal => new Promise((_resolve, reject) => {

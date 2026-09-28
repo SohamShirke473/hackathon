@@ -29,8 +29,12 @@ export class ResearchLedger {
       const job = current.runs[this.runId];
       if (current.plan.activeRunId !== this.runId || !["running", "queued"].includes(job.run.status))
         throw new CivicError(409, "RUN_INACTIVE", "Research was stopped");
+      // Chat follow-ups get a much shorter deadline: they only reach live research
+      // when saved evidence was insufficient, and should fail fast rather than run
+      // as long as a full roadmap generation.
+      const deadlineMs = job.run.intent === "ask" ? this.env.RESEARCH_ASK_DEADLINE_MS : this.env.RESEARCH_DEADLINE_MS;
       job.research ??= {
-        startedAt: Date.now(), deadline: Date.now() + this.env.RESEARCH_DEADLINE_MS,
+        startedAt: Date.now(), deadline: Date.now() + deadlineMs,
         limits: { searches: this.env.RESEARCH_MAX_SEARCHES, previews: this.env.RESEARCH_MAX_SEARCHES,
           extractions: this.env.RESEARCH_MAX_EXTRACT_URLS, modelCalls: this.env.RESEARCH_MAX_MODEL_CALLS,
           firecrawlCredits: this.env.FIRECRAWL_MAX_CREDITS_PER_RUN },
@@ -44,8 +48,9 @@ export class ResearchLedger {
     return (await this.service.workerRecord(this.planId, this.runId)).runs[this.runId].research!;
   }
   async finalise() {
-    return this.update(state => {
-      state.finalDeadline ??= Date.now() + this.env.RESEARCH_FINALISE_MS;
+    return this.update((state, job) => {
+      const finaliseMs = job.run.intent === "ask" ? this.env.RESEARCH_ASK_FINALISE_MS : this.env.RESEARCH_FINALISE_MS;
+      state.finalDeadline ??= Date.now() + finaliseMs;
       if (Date.now() >= state.deadline) state.notice = "Research time limit reached; using the evidence collected so far.";
       return state.finalDeadline;
     });

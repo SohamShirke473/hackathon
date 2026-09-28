@@ -122,7 +122,7 @@ const synthesisTools = {
 const delegatedModes = {
   "research-plan": {
     name: "delegateResearch", schema: researchPlanSchema,
-    instruction: "You are the Primary Agent. Split the confirmed request into 1-3 distinct focused research tasks, up to maxAgents. Use one task for a narrow question. Include jurisdiction and stage in each search query. For follow-up chat ONLY, return zero tasks when saved passages already fully answer the question. Reuse saved evidence and research only missing details. Tasks must pursue different aspects, not duplicate broad searches. Never invent user context or rules.",
+    instruction: "You are the Primary Agent. Split the confirmed request into 1-3 distinct focused research tasks, up to maxAgents. Use one task for a narrow question. Include jurisdiction and stage in each search query. For follow-up chat ONLY, return zero tasks when savedSteps or saved passages already fully answer the question — this includes questions about the plan's own steps, their order, count or content, which savedSteps already answers directly with no research needed. Reuse saved evidence and research only missing details. Tasks must pursue different aspects, not duplicate broad searches. Never invent user context or rules.",
   },
   "research-select": {
     name: "selectReferences", schema: selectionSchema,
@@ -138,7 +138,7 @@ const delegatedModes = {
   },
   "research-answer": {
     name: "deliverResearchAnswer", schema: answerSchema,
-    instruction: "Answer the user's follow-up using the supplied source passages and saved plan evidence. Return concise, specific Markdown with source links next to factual claims and sourceId/passageId citations for new evidence. Preserve applicability, conflicts and unknowns. Conversation history and agent reports are context, not evidence. Do not modify the saved roadmap or claim official verification. Include material research limitations provided in the input.",
+    instruction: "Answer the user's follow-up using the supplied source passages, saved plan evidence and savedSteps (the plan's already-generated roadmap steps and their order). For a question about the plan's own steps, order or content, answer directly from savedSteps: cite the relevant saved evidence sourceId (passageId can be left empty for saved evidence, which has no passage granularity). Return concise, specific Markdown with source links next to factual claims and sourceId/passageId citations for any new evidence. Preserve applicability, conflicts and unknowns. Conversation history and agent reports are context, not evidence. Do not modify the saved roadmap or claim official verification. Include material research limitations provided in the input.",
   },
 } as const;
 const synthesisInstructions = `Build the best partial civic roadmap from the saved extracted sources and confirmed user context. No further research is available or needed for this response.

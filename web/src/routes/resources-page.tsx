@@ -78,8 +78,25 @@ const POPULAR_SEARCH_KEYS = [
 ] as const
 const FAQ_KEYS: FaqKey[] = ["extraction", "legal", "changed"]
 
-function matchesSearch(value: string, query: string): boolean {
-  return value.toLowerCase().includes(query.toLowerCase())
+function tokenize(text: string): string[] {
+  return text.toLowerCase().match(/[a-z0-9]+/g) ?? []
+}
+
+// Crude prefix stemming so "license"/"licensing"/"licences" or
+// "registration"/"register" count as the same word.
+const STEM_LENGTH = 5
+function stem(word: string): string {
+  return word.length <= STEM_LENGTH ? word : word.slice(0, STEM_LENGTH)
+}
+
+// Matches when every word in the query has a same-stem word somewhere in the
+// haystack, so word order doesn't matter and a query only matches when all of
+// its words are accounted for (not just one of several).
+function matchesSearch(haystack: string, query: string): boolean {
+  const queryWords = tokenize(query)
+  if (queryWords.length === 0) return false
+  const haystackStems = new Set(tokenize(haystack).map(stem))
+  return queryWords.every((word) => haystackStems.has(stem(word)))
 }
 
 type SearchHit = {
@@ -87,6 +104,7 @@ type SearchHit = {
   description: string
   url: string
   categoryLabel: string
+  searchText: string
 }
 
 export function ResourcesPage() {
@@ -108,12 +126,16 @@ export function ResourcesPage() {
   ) as UsefulResourceKey[]
 
   // Every distinct resource on the page, deduped by URL, for the live results dropdown.
-  // Only title/description are searched — never the category label, so a query that
-  // happens to match a heading (e.g. "education") doesn't pull in unrelated entries.
+  // The category label is folded into searchText so a query like "business
+  // registration" can match an entry whose category carries one of the words.
   const searchPool = useMemo<SearchHit[]>(() => {
     const seen = new Map<string, SearchHit>()
-    const add = (hit: SearchHit) => {
-      if (!seen.has(hit.url)) seen.set(hit.url, hit)
+    const add = (hit: Omit<SearchHit, "searchText">) => {
+      if (seen.has(hit.url)) return
+      seen.set(hit.url, {
+        ...hit,
+        searchText: `${hit.title} ${hit.description} ${hit.categoryLabel}`,
+      })
     }
     for (const key of portalKeys)
       add({
@@ -147,11 +169,7 @@ export function ResourcesPage() {
   const searchHits = useMemo(
     () =>
       normalizedSearch
-        ? searchPool.filter(
-            (hit) =>
-              matchesSearch(hit.title, normalizedSearch) ||
-              matchesSearch(hit.description, normalizedSearch)
-          )
+        ? searchPool.filter((hit) => matchesSearch(hit.searchText, normalizedSearch))
         : [],
     [searchPool, normalizedSearch]
   )
@@ -169,10 +187,11 @@ export function ResourcesPage() {
   const directoryGroups = useMemo(() => {
     const filtered = !normalizedSearch
       ? RESOURCE_DIRECTORY
-      : RESOURCE_DIRECTORY.filter(
-          (entry) =>
-            matchesSearch(entry.title, normalizedSearch) ||
-            matchesSearch(entry.description, normalizedSearch)
+      : RESOURCE_DIRECTORY.filter((entry) =>
+          matchesSearch(
+            `${entry.title} ${entry.description} ${t(`resources.directory.categories.${entry.category}`)}`,
+            normalizedSearch
+          )
         )
     const byCategory = new Map<DirectoryCategory, typeof RESOURCE_DIRECTORY>()
     for (const entry of filtered)
@@ -183,7 +202,7 @@ export function ResourcesPage() {
     return DIRECTORY_CATEGORY_ORDER.filter((category) =>
       byCategory.has(category)
     ).map((category) => [category, byCategory.get(category)!] as const)
-  }, [normalizedSearch])
+  }, [normalizedSearch, t])
   const directoryTotal = directoryGroups.reduce(
     (sum, [, items]) => sum + items.length,
     0
@@ -192,7 +211,7 @@ export function ResourcesPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-14 sm:px-6 sm:pt-8 lg:px-8">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-2xl border bg-card">
+      <section className="relative rounded-2xl border bg-card">
         <div className="grid min-h-[310px] items-center gap-8 px-6 py-8 sm:px-8 lg:grid-cols-[1fr_380px] lg:px-10">
           <div className="relative z-10 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 rounded-full border bg-accent/60 px-3 py-1 text-xs font-medium text-accent-foreground">
