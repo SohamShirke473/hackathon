@@ -117,12 +117,12 @@ export function StepDetails({
 
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-5 [overflow-wrap:anywhere]">
-      <header className="flex items-start justify-between gap-3">
+      <header className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
             {sourceReview ? "Source" : "Step"} {view.stepNumber.get(stepId)}
           </p>
-          <h2 className="mt-1 text-lg leading-snug font-semibold">
+          <h2 className="mt-1 text-xl leading-tight font-semibold tracking-tight">
             {step.title}
           </h2>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -189,33 +189,17 @@ export function StepDetails({
           rule or count as completing an application step.
         </Callout>
       )}
-      {!sourceReview && (status.key === "unknown" || (evaluated?.completed && evaluated.trafficLight === "UNKNOWN")) && (
-        <Callout
-          tone="warning"
-          title={question ? "Answer needed" : "Needs verification"}
-        >
-          <p>
-            {question
-              ? question.text
-              : "The available sources do not fully verify this step or its requirements. Review the cited evidence and unresolved details."}
-          </p>
-          {question && (
-            <Button
-              className="mt-3 h-11 w-full"
-              onClick={() => onAnswerQuestion(question.id)}
-            >
-              Answer this question <ArrowRight />
-            </Button>
-          )}
-          {!question && (
-            <Button
-              variant="outline"
-              className="mt-3 w-full"
-              onClick={() => setTab("sources")}
-            >
-              Check supporting sources
-            </Button>
-          )}
+      {!sourceReview && question && status.key === "unknown" && (
+        <Callout tone="warning" title="Answer needed">
+          <p>{question.text}</p>
+
+          <Button
+            className="mt-3 h-10 w-full"
+            onClick={() => onAnswerQuestion(question.id)}
+          >
+            Answer this question
+            <ArrowRight />
+          </Button>
         </Callout>
       )}
       {status.key === "notNeeded" && (
@@ -288,8 +272,6 @@ export function StepDetails({
         </p>
       )}
 
-      {!sourceReview && planId && revision != null && onAsk && <StepRecovery
-        planId={planId} revision={revision} stepId={stepId} onAsk={onAsk} onDocuments={() => setTab("documents")} />}
       <Tabs
         value={sourceReview ? "sources" : tab}
         onValueChange={(v) => setTab(v as string)}
@@ -325,7 +307,7 @@ export function StepDetails({
             )}
             <Fact label="Fee">
               {step.fee.status === "published" ||
-              step.fee.amountKind === "variable" ? (
+                step.fee.amountKind === "variable" ? (
                 formatFee(step.fee)
               ) : (
                 <Unknown>Not published</Unknown>
@@ -391,7 +373,7 @@ export function StepDetails({
               <fieldset key={group.id} className="space-y-2">
                 <legend className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                   {group.classification &&
-                  GROUP_CLASSIFICATION_LABEL[group.classification]
+                    GROUP_CLASSIFICATION_LABEL[group.classification]
                     ? GROUP_CLASSIFICATION_LABEL[group.classification]
                     : group.mode === "any"
                       ? "Any one of these is enough"
@@ -504,6 +486,8 @@ export function StepDetails({
           )}
         </TabsContent>
       </Tabs>
+      {!sourceReview && planId && revision != null && onAsk && <StepRecovery
+        planId={planId} revision={revision} stepId={stepId} onAsk={onAsk} onDocuments={() => setTab("documents")} />}
     </div>
   )
 }
