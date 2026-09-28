@@ -1,5 +1,6 @@
 import { Navigate, createBrowserRouter } from "react-router";
 import { ProtectedRoute } from "./components/protected-route.tsx";
+import { AdminRoute } from "./components/admin-route.tsx";
 import { RootLayout } from "./routes/root.tsx";
 import { SignInRoute } from "./routes/sign-in.tsx";
 import { SignUpRoute } from "./routes/sign-up.tsx";
@@ -22,7 +23,10 @@ export const router = createBrowserRouter([
         children: [
           { path: "plans", element: <PlansPage /> },
           { path: "plans/:planId", element: <PlanPage /> },
-          { path: "admin", element: <AdminPage /> },
+          {
+            element: <AdminRoute />,
+            children: [{ path: "admin", element: <AdminPage /> }],
+          },
         ],
       },
       // Old link from before the rename.

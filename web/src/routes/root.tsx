@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu.tsx";
 import { useTheme } from "@/components/theme-provider.tsx";
 import { SUPPORTED_LANGUAGES } from "@/i18n/config.ts";
+import { isAdminUser } from "@/lib/admin-access.ts";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -41,7 +42,7 @@ const mobileNavLinkClass = ({ isActive }: { isActive: boolean }) =>
   ].join(" ");
 
 export function RootLayout() {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken, userId } = useAuth();
   const { t, i18n } = useTranslation();
 
   useEffect(() => {
@@ -90,9 +91,11 @@ export function RootLayout() {
               {t("nav.resources")}
             </NavLink>
 
-            <NavLink to="/admin" className={navLinkClass}>
-              {t("nav.admin")}
-            </NavLink>
+            {isAdminUser(userId) && (
+              <NavLink to="/admin" className={navLinkClass}>
+                {t("nav.admin")}
+              </NavLink>
+            )}
           </nav>
 
           {/* Right actions */}
