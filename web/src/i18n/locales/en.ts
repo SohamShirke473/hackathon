@@ -10,7 +10,7 @@ const en = {
     tryAgain: "Try again",
   },
   nav: {
-    brand: "CivicPath",
+    brand: "GoGov",
     home: "Home",
     explore: "Explore",
     myTasks: "My Tasks",
@@ -103,7 +103,7 @@ const en = {
     searchAriaLabel: "Search citizen resources",
     popular: "Popular:",
     trustTitle: "Official-source links",
-    trustBody: "CivicPath links to publicly available government portals. Always verify current requirements on the destination portal.",
+    trustBody: "GoGov links to publicly available government portals. Always verify current requirements on the destination portal.",
     quickAccess: "Quick access",
     popularPortals: "Popular Portals",
     portalCount_one: "{{count}} portal",
@@ -119,12 +119,12 @@ const en = {
     recentlyViewedTime: "Recently viewed",
     usefulResources: "Useful Resources",
     needHelpTitle: "Can't find what you're looking for?",
-    needHelpBody: "Use CivicPath's navigator to describe your task and get a personalized step-by-step roadmap.",
+    needHelpBody: "Use GoGov's navigator to describe your task and get a personalized step-by-step roadmap.",
     goToExplorer: "Go to Explorer",
     needToKnow: "Need to know",
     faqHeading: "Frequently Asked Questions",
     bottomNote:
-      "CivicPath is a navigation and information layer. Government portals remain the authoritative destination for current requirements, submissions and approvals.",
+      "GoGov is a navigation and information layer. Government portals remain the authoritative destination for current requirements, submissions and approvals.",
     directory: {
       heading: "Full resource directory",
       subtitle: "Official central and Maharashtra government portals, organized by category.",
@@ -194,19 +194,19 @@ const en = {
     },
     faqs: {
       extraction: {
-        question: "How does CivicPath extract official procedure steps?",
+        question: "How does GoGov extract official procedure steps?",
         answer:
-          "CivicPath processes published government sources and portal information into structured guidance. The resulting roadmap is intended to help citizens navigate the available information while retaining links to the underlying sources.",
+          "GoGov processes published government sources and portal information into structured guidance. The resulting roadmap is intended to help citizens navigate the available information while retaining links to the underlying sources.",
       },
       legal: {
         question: "Are these roadmaps official legal guarantees?",
         answer:
-          "No. CivicPath roadmaps are intended for citizen preparation and navigation. Final requirements, decisions and approvals remain with the respective government authority.",
+          "No. GoGov roadmaps are intended for citizen preparation and navigation. Final requirements, decisions and approvals remain with the respective government authority.",
       },
       changed: {
         question: "What should I do if a government requirement has changed recently?",
         answer:
-          "Use the direct official portal linked from the relevant resource and verify the current requirement there. If you are using an active CivicPath roadmap, you can also use the available help or stuck flow to flag conflicting information.",
+          "Use the direct official portal linked from the relevant resource and verify the current requirement there. If you are using an active GoGov roadmap, you can also use the available help or stuck flow to flag conflicting information.",
       },
     },
   },
