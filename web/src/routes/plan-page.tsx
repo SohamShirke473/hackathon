@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
 import { Button } from '@/components/ui/button.tsx';
@@ -57,15 +56,6 @@ export function PlanPage() {
 
   return (
     <>
-      <div className="mx-auto w-full max-w-[1600px] px-4 pt-3">
-        <Link
-          to="/plans"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Back to my plans
-        </Link>
-      </div>
-
       {plan.data.state === 'draft' ? (
         <DraftPlan plan={plan.data} />
       ) : showQuestions ? (

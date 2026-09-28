@@ -1,5 +1,5 @@
 import { memo } from "react"
-import { GripHorizontal, ArrowUpRight } from "lucide-react"
+import { GripHorizontal } from "lucide-react"
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react"
 import { cn } from "@/lib/utils.ts"
 import type { StepStatus } from "@/features/plans/plan-view.ts"
@@ -18,7 +18,10 @@ export interface StepNodeData extends Record<string, unknown> {
 
 export type StepFlowNode = Node<StepNodeData, "stepNode">
 
-/** Compact, keyboard-focusable node: icon, number, short title, status (design doc §7–8). */
+/**
+ * Compact graph node: status-coloured numbered badge, title, status pill.
+ * The number badge IS the primary status indicator (spec §12–15).
+ */
 export const StepNode = memo(function StepNode({
   data,
   targetPosition = Position.Top,
@@ -36,7 +39,8 @@ export const StepNode = memo(function StepNode({
     sourceReview,
   } = data
   const Icon = status.icon
-  const ariaLabel = `${sourceReview ? "Source" : "Step"} ${number}, ${title}${conditional ? ", conditional" : ""}, ${sourceReview ? "Source extract" : status.label}`
+  const label = `${sourceReview ? "Source" : "Step"} ${number}`
+  const ariaLabel = `${label}, ${title}${conditional ? ", conditional" : ""}, ${sourceReview ? "Source extract" : status.label}`
 
   return (
     <>
@@ -48,63 +52,68 @@ export const StepNode = memo(function StepNode({
       />
       <div
         className={cn(
-          "min-h-[156px] w-[260px] overflow-hidden rounded-xl border-2 bg-card text-card-foreground shadow-sm transition-shadow",
+          "min-h-[148px] w-[260px] overflow-hidden rounded-xl border-2 bg-card text-card-foreground shadow-sm transition-all",
           status.border,
-          selected && "shadow-md ring-3 ring-primary/60",
-          dimmed && "opacity-75"
+          selected && "shadow-md ring-2 ring-primary/50 ring-offset-1",
+          dimmed && "opacity-60"
         )}
       >
+        {/* Drag handle header */}
         <div
-          className="step-drag-handle flex cursor-grab items-center justify-between border-b bg-muted/35 px-3 py-1.5 text-[11px] font-medium text-muted-foreground active:cursor-grabbing"
+          className="step-drag-handle flex cursor-grab items-center justify-between border-b bg-muted/30 px-3 py-1.5 active:cursor-grabbing"
           title="Drag to reposition this card"
         >
-          <span>
-            {sourceReview ? "Source" : "Step"} {number}
+          <span className="flex items-center gap-2">
+            {/* Status-coloured numbered circle */}
+            <span
+              className={cn(
+                "flex size-6 items-center justify-center rounded-full text-[10px] font-bold tabular-nums",
+                status.solid
+              )}
+              aria-label={label}
+            >
+              {String(number).padStart(2, "0")}
+            </span>
+            <span className="text-[11px] font-medium text-muted-foreground">
+              {sourceReview ? "Source" : "Step"}
+            </span>
           </span>
-          <GripHorizontal className="size-4" aria-hidden="true" />
+          <GripHorizontal className="size-3.5 text-muted-foreground/60" aria-hidden="true" />
         </div>
+
+        {/* Node body */}
         <button
           type="button"
           aria-label={ariaLabel}
           aria-pressed={selected}
           onClick={() => onSelect(stepId)}
           className={cn(
-            "nodrag nopan flex min-h-[118px] w-full items-start gap-3 p-3 text-left [overflow-wrap:anywhere] outline-none",
-            "hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-inset",
-            status.key === "notNeeded" && "bg-muted/60"
+            "nodrag nopan flex min-h-[108px] w-full flex-col gap-2 p-3 text-left [overflow-wrap:anywhere] outline-none",
+            "hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset",
+            status.key === "notNeeded" && "bg-muted/50"
           )}
         >
-          <span
-            className={cn(
-              "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full",
-              status.solid
-            )}
-          >
-            <Icon className="size-4" aria-hidden="true" />
+          {/* Title */}
+          <span className="line-clamp-3 text-sm leading-snug font-semibold">
+            {sourceReview ? title.replace(/^Review source:\s*/i, "") : title}
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="line-clamp-3 text-sm leading-snug font-semibold">
-              {sourceReview ? title.replace(/^Review source:\s*/i, "") : title}
-            </span>
-            <span className="mt-1 flex flex-wrap items-center gap-1.5">
-              <span
-                className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[11px] font-medium",
-                  status.badge
-                )}
-              >
-                {sourceReview ? "Source extract" : status.label}
-              </span>
-              {conditional && status.key !== "notNeeded" && (
-                <span className="rounded-full bg-optional/12 px-1.5 py-0.5 text-[11px] font-medium text-optional">
-                  If it applies
-                </span>
+
+          {/* Status pill + conditional badge */}
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                status.badge
               )}
+            >
+              <Icon className="size-3" aria-hidden="true" />
+              {sourceReview ? "Source extract" : status.label}
             </span>
-            <span className="mt-2 flex items-center gap-1 text-[11px] text-primary">
-              {sourceReview ? "Read source" : "View details"}{" "}
-              <ArrowUpRight className="size-3" />
-            </span>
+            {conditional && status.key !== "notNeeded" && (
+              <span className="rounded-full bg-optional/12 px-1.5 py-0.5 text-[11px] font-medium text-optional">
+                If it applies
+              </span>
+            )}
           </span>
         </button>
       </div>

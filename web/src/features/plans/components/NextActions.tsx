@@ -2,7 +2,8 @@ import { ArrowRight, CircleHelp, PartyPopper } from "lucide-react"
 
 import { Button } from "@/components/ui/button.tsx"
 import type { Graph } from "@/lib/api/types.ts"
-import { formatAnswer, type PlanView } from "../plan-view.ts"
+import { cn } from "@/lib/utils.ts"
+import { formatAnswer, getNextActionIds, stepStatus, type PlanView } from "../plan-view.ts"
 
 interface NextActionsProps {
   graph: Graph
@@ -11,7 +12,7 @@ interface NextActionsProps {
   onEditAnswers: () => void
 }
 
-/** Shown in the drawer when no step is selected: what to do now, and the answers used. */
+/** Shown in the right inspector panel when no step is selected. */
 export function NextActions({
   graph,
   view,
@@ -19,11 +20,7 @@ export function NextActions({
   onEditAnswers,
 }: NextActionsProps) {
   const { progress } = graph.evaluation
-  const nextActionIds = graph.evaluation.nextActionIds.filter(
-    (id) =>
-      view.evaluated.get(id)?.readiness === "ready" &&
-      view.evaluated.get(id)?.trafficLight === "READY"
-  )
+  const nextActionIds = getNextActionIds(graph, view)
   const allDone =
     progress.total > 0 &&
     progress.completed === progress.total &&
@@ -36,7 +33,19 @@ export function NextActions({
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
+      {/* Header */}
+      <div>
+        <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
+          Step inspector
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {sourceReview
+            ? "Select a source to read its extract and open the original."
+            : "Select any step on the left to see its requirements, documents and sources."}
+        </p>
+      </div>
+
       {sourceReview ? (
         <section className="rounded-xl border bg-muted/30 p-4">
           <h2 className="font-semibold">Start with the saved sources</h2>
@@ -59,63 +68,77 @@ export function NextActions({
           <PartyPopper className="size-6 text-success" aria-hidden="true" />
           <h2 className="mt-2 text-base font-semibold">All steps are done</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Keep your documents together — the office will check them when you
-            apply.
+            Keep your documents together — the office will check them when you apply.
           </p>
         </section>
-      ) : (
+      ) : nextActionIds.length > 0 ? (
         <section>
-          <h2 className="text-xs font-bold tracking-wide text-primary uppercase">
+          <p className="text-[11px] font-bold tracking-widest text-primary uppercase">
             {nextActionIds.length > 1 ? "Ready to do" : "Next action"}
-          </h2>
-          {nextActionIds.length === 0 ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {graph.evaluation.warnings.some((w) =>
-                [
-                  "MISSING_EVIDENCE",
-                  "CITATIONS_DROPPED",
-                  "SOURCE_REVIEW_ONLY",
-                  "DRAFT_PROCEDURE",
-                ].includes(w.code)
-              )
-                ? "Review the draft steps and their sources. The available evidence does not yet confirm which actions are ready to do. You can still record your own progress."
-                : "Nothing can be started right now. Check the blocked steps or answer the remaining questions."}
+          </p>
+          {nextActionIds.length > 1 && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              These steps have no unmet prerequisites. Check each step's sources before proceeding.
             </p>
-          ) : (
-            <>
-              {nextActionIds.length > 1 && (
-                <p className="mt-1 text-sm text-muted-foreground">
-                  These steps currently have no unmet recorded prerequisites.
-                  Check each step’s sources before proceeding.
-                </p>
-              )}
-              <ul className="mt-3 space-y-2">
-                {nextActionIds.map((id) => (
-                  <li key={id}>
-                    <Button
-                      variant="outline"
-                      className="h-auto min-h-11 w-full justify-between gap-3 py-2 text-left whitespace-normal"
-                      onClick={() => onSelectStep(id)}
+          )}
+          <ul className="mt-3 space-y-2">
+            {nextActionIds.map((id) => {
+              const evaluated = view.evaluated.get(id)
+              const status = stepStatus(evaluated)
+              const number = view.stepNumber.get(id)
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-xl border-2 border-transparent bg-primary/5 ring-1 ring-primary/20 p-3 text-left transition-all hover:bg-primary/8 hover:ring-primary/40"
+                    onClick={() => onSelectStep(id)}
+                  >
+                    <span
+                      className={cn(
+                        "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+                        status.solid
+                      )}
                     >
-                      <span>
-                        <span className="text-muted-foreground">
-                          Step {view.stepNumber.get(id)}.
-                        </span>{" "}
+                      {String(number ?? "").padStart(2, "0")}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold leading-snug">
                         {view.nodeById.get(id)?.title}
                       </span>
-                      <ArrowRight className="shrink-0" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+                      <span
+                        className={cn(
+                          "mt-1 inline-block rounded-full px-1.5 py-0.5 text-[11px] font-medium",
+                          status.badge
+                        )}
+                      >
+                        {status.label}
+                      </span>
+                    </span>
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : (
+        <section className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
+          {graph.evaluation.warnings.some((w) =>
+            [
+              "MISSING_EVIDENCE",
+              "CITATIONS_DROPPED",
+              "SOURCE_REVIEW_ONLY",
+              "DRAFT_PROCEDURE",
+            ].includes(w.code)
+          )
+            ? "Review the draft steps and their sources. The available evidence does not yet confirm which actions are ready to do. You can still record your own progress."
+            : "Nothing can be started right now. Check the blocked steps or answer the remaining questions."}
         </section>
       )}
 
       {waitingOnAnswer.length > 0 && (
         <section className="rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm">
-          <h2 className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-warning-foreground uppercase">
+          <h2 className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-warning-foreground uppercase">
             <CircleHelp className="size-3.5" aria-hidden="true" /> Waiting for
             your answer
           </h2>
@@ -138,7 +161,7 @@ export function NextActions({
       {graph.questions.length > 0 && (
         <section>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
+            <h2 className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
               Your answers
             </h2>
             <Button
