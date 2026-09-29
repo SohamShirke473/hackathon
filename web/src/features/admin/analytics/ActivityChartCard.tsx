@@ -1,68 +1,35 @@
 import { Activity } from "lucide-react"
+import type { AdminAnalytics } from "@/lib/api/admin-types.ts"
 import { AnalyticsCard, AnalyticsCardHeader } from "./AnalyticsCard.tsx"
 
-type ActivityPoint = {
-  label: string
-  plans: number
-  questions: number
-  roadmap: number
-}
-
-function Line({ points, max, className }: { points: number[]; max: number; className: string }) {
-  const width = 560
-  const height = 150
-  const padX = 8
-  const padY = 12
-  const innerW = width - padX * 2
-  const innerH = height - padY * 2
-  const step = points.length > 1 ? innerW / (points.length - 1) : innerW
-  const d = points
-    .map((value, index) => {
-      const x = padX + index * step
-      const y = padY + innerH - (value / Math.max(1, max)) * innerH
-      return `${index === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`
-    })
-    .join(" ")
-
-  return <path d={d} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} />
-}
-
-export function ActivityChartCard({ points }: { points: ActivityPoint[] }) {
-  if (points.length < 2) return null
-  const max = Math.max(1, ...points.flatMap((point) => [point.plans, point.questions, point.roadmap]))
-
-  return (
-    <AnalyticsCard className="p-5">
-      <AnalyticsCardHeader
-        icon={Activity}
-        title="User activity"
-        description="Plans started, questions asked and roadmap interactions over time."
-        action={<span className="rounded-lg border bg-muted/40 px-2.5 py-1 text-[11px] text-muted-foreground">Recorded activity</span>}
-      />
-      <div className="mt-4 flex flex-wrap justify-end gap-x-5 gap-y-2 text-[11px] text-muted-foreground">
-        <Legend label="Plans started" className="text-primary" />
-        <Legend label="Questions asked" className="text-sky-500" />
-        <Legend label="Roadmap interactions" className="text-emerald-600" />
-      </div>
-      <div className="mt-2 overflow-hidden">
-        <svg viewBox="0 0 560 180" className="h-48 w-full" role="img" aria-label="User activity over time">
-          {[0, 1, 2, 3].map((step) => {
-            const y = 12 + ((150 - 24) / 3) * step
-            return <line key={step} x1="8" x2="552" y1={y} y2={y} stroke="currentColor" strokeOpacity="0.1" />
-          })}
-          <Line points={points.map((p) => p.plans)} max={max} className="text-primary" />
-          <Line points={points.map((p) => p.questions)} max={max} className="text-sky-500" />
-          <Line points={points.map((p) => p.roadmap)} max={max} className="text-emerald-600" />
-          {points.map((point, index) => {
-            const x = 8 + (index * (560 - 16)) / (points.length - 1)
-            return <text key={point.label} x={x} y="174" textAnchor="middle" fontSize="9" fill="currentColor" opacity="0.55">{point.label}</text>
-          })}
-        </svg>
-      </div>
-    </AnalyticsCard>
-  )
-}
-
-function Legend({ label, className }: { label: string; className: string }) {
-  return <span className="flex items-center gap-1.5"><span className={`size-2 rounded-full bg-current ${className}`} />{label}</span>
+export function ActivityChartCard({ points, earliestRecord }: { points: AdminAnalytics["activity"]; earliestRecord: string | null }) {
+  const max = Math.max(1, ...points.flatMap(p => [p.plans, p.questions, p.roadmap]))
+  const x = (i: number) => 42 + i / Math.max(1, points.length - 1) * 516
+  const y = (value: number) => 166 - value / max * 140
+  const series = [
+    { key: "plans" as const, label: "Plans started", color: "text-primary" },
+    { key: "questions" as const, label: "Questions submitted", color: "text-sky-500" },
+    { key: "roadmap" as const, label: "Roadmaps generated/revised", color: "text-emerald-600" },
+  ]
+  return <AnalyticsCard className="min-w-0 p-5">
+    <AnalyticsCardHeader icon={Activity} title="Daily activity" description="Actual submissions and completed roadmap generations, grouped by India date." />
+    <div className="mt-4 flex flex-wrap gap-4 text-[11px]">{series.map(s => <span key={s.key} className="flex items-center gap-1.5"><i className={`size-2 rounded-full bg-current ${s.color}`} />{s.label}</span>)}</div>
+    <svg viewBox="0 0 600 200" className="mt-4 w-full" role="img" aria-label="Daily counts of plans started, questions submitted and roadmaps generated or revised. Exact values are available in the daily counts table below.">
+      {[0, 0.5, 1].map(fraction => <g key={fraction}>
+        <line x1="42" x2="558" y1={y(max * fraction)} y2={y(max * fraction)} stroke="currentColor" opacity=".1" />
+        <text x="34" y={y(max * fraction) + 4} textAnchor="end" fontSize="10" fill="currentColor">{Number((max * fraction).toFixed(1))}</text>
+      </g>)}
+      {series.map(s => <g key={s.key} className={s.color}>
+        <path d={points.map((p, i) => `${i ? "L" : "M"} ${x(i)} ${y(p[s.key])}`).join(" ")} stroke="currentColor" fill="none" strokeWidth="2" />
+        {points.map((p, i) => <circle key={p.date} cx={x(i)} cy={y(p[s.key])} r={points.length > 30 ? 1.5 : 2.5} fill="currentColor"><title>{p.label}: {p[s.key]} {s.label.toLowerCase()}</title></circle>)}
+      </g>)}
+      {points.map((p, i) => i === 0 || i === points.length - 1 || (i % Math.ceil(points.length / 5) === 0 && i < points.length - 2)
+        ? <text key={p.date} x={x(i)} y="191" fontSize="9" textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} fill="currentColor">{p.label}</text> : null)}
+    </svg>
+    <p className="text-xs text-muted-foreground">{earliestRecord ? `Earliest retained plan: ${new Date(earliestRecord).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}. Zero means no retained activity recorded that day.` : "No saved activity yet."}</p>
+    <details className="mt-3 text-xs">
+      <summary className="cursor-pointer text-muted-foreground">View daily counts</summary>
+      <div className="mt-2 max-h-60 overflow-auto"><table className="w-full text-left"><caption className="sr-only">Daily activity in India time</caption><thead><tr><th className="p-2">Date</th><th>Plans</th><th>Questions</th><th>Roadmaps</th></tr></thead><tbody>{points.map(p => <tr key={p.date} className="border-t"><th className="p-2 font-normal">{p.date}</th><td>{p.plans}</td><td>{p.questions}</td><td>{p.roadmap}</td></tr>)}</tbody></table></div>
+    </details>
+  </AnalyticsCard>
 }

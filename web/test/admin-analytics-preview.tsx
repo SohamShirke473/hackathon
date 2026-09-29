@@ -10,9 +10,9 @@ if (!["localhost", "127.0.0.1"].includes(location.hostname))
   throw new Error("This harness requires a loopback server.")
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnMount: false, refetchOnWindowFocus: false } },
+  defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnMount: false, refetchOnWindowFocus: false } },
 })
-queryClient.setQueryData(adminKeys.analytics, {
+for (const days of [7, 14, 30, 90]) queryClient.setQueryData([...adminKeys.analytics, days], {
   totalPlans: 42,
   funnel: [
     { key: "created", label: "Plan created", count: 42 },
@@ -59,6 +59,15 @@ queryClient.setQueryData(adminKeys.analytics, {
     { key: "needs_clarification", count: 3 },
   ],
   generatedAt: new Date().toISOString(),
+  period: { days, start: "2026-09-01T00:00:00Z", end: new Date().toISOString(), timezone: "Asia/Kolkata", earliestRecord: "2026-09-27T00:00:00Z" },
+  citations: { eligible: 61, cited: 48, percent: 79 },
+  previous: { plans: 0, questions: 0, roadmaps: 0, citationPercent: null },
+  runStatuses: [{ key: "completed", count: 97 }, { key: "failed", count: 9 }, { key: "cancelled", count: 8 }],
+  activity: Array.from({ length: days }, (_, index) => {
+    const day = new Date(Date.UTC(2026, 8, 29 - days + 1 + index));
+    const offset = days - index;
+    return { date: day.toISOString().slice(0, 10), label: day.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }), plans: offset === 3 ? 25 : offset === 2 ? 17 : 0, questions: offset === 3 ? 12 : offset === 2 ? 15 : 0, roadmap: offset === 3 ? 18 : offset === 2 ? 12 : 0 };
+  }),
 })
 
 createRoot(document.getElementById("root")!).render(

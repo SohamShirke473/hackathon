@@ -15,6 +15,7 @@ export function MetricCard({
   label,
   value,
   supporting,
+  note,
   sparkline = [],
   tone = "primary",
 }: {
@@ -22,6 +23,7 @@ export function MetricCard({
   label: string
   value: string
   supporting: string
+  note?: string
   sparkline?: number[]
   tone?: MetricTone
 }) {
@@ -42,14 +44,15 @@ export function MetricCard({
             </span>
           </div>
         </div>
-        <Sparkline values={sparkline} tone={tone} />
+        {sparkline.length > 1 && <Sparkline values={sparkline} tone={tone} />}
       </div>
+      {note && <p className="mt-3 text-[11px] text-muted-foreground">{note}</p>}
     </AnalyticsCard>
   )
 }
 
 function Sparkline({ values, tone }: { values: number[]; tone: MetricTone }) {
-  const points = values.length > 1 ? values : [0, ...(values.length ? values : [1])]
+  const points = values
   const max = Math.max(...points, 1)
   const min = Math.min(...points)
   const range = Math.max(1, max - min)

@@ -89,5 +89,5 @@ export const adminApi = {
   deleteRegistry: (slug: string, input: { expectedVersion: number }) =>
     request<{ deleted: true }>(`/api/admin/source-registry/${slug}`, { method: "DELETE", body: input }),
 
-  getAnalytics: () => request<AdminAnalytics>("/api/admin/analytics"),
+  getAnalytics: (days = 30) => request<AdminAnalytics>(`/api/admin/analytics${query({ days })}`),
 };

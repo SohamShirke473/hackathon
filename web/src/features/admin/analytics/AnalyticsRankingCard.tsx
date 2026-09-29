@@ -9,7 +9,7 @@ export function QueryRankingCard({ queries }: { queries: { text: string; count: 
 
   return (
     <AnalyticsCard className="min-w-0 p-5">
-      <AnalyticsCardHeader icon={FileText} title="Most common requests" description="Top user queries by recorded count." />
+      <AnalyticsCardHeader icon={FileText} title="Most common requests" description="Original requests from plans created in this period. Expand a row to read it in full." />
       {queries.length === 0 ? <EmptyState text={t("admin.analytics.noData")} /> : (
         <ol className="mt-5 space-y-3">
           {queries.map((query, index) => (
@@ -18,7 +18,7 @@ export function QueryRankingCard({ queries }: { queries: { text: string; count: 
                 <span className="w-4 shrink-0 pt-0.5 text-[11px] font-medium text-muted-foreground">{index + 1}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3 text-xs">
-                    <span className="line-clamp-2 min-w-0 leading-snug">{query.text}</span>
+                    <details className="min-w-0 flex-1"><summary className="cursor-pointer truncate leading-snug" title={query.text}>{query.text}</summary><p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{query.text}</p></details>
                     <span className="shrink-0 font-medium text-muted-foreground">{query.count}</span>
                   </div>
                   <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">
@@ -40,7 +40,7 @@ export function KeywordRankingCard({ keywords }: { keywords: { text: string; cou
 
   return (
     <AnalyticsCard className="min-w-0 p-5">
-      <AnalyticsCardHeader icon={BarChart3} title="Most common topics" description="Topics extracted from user requests." />
+      <AnalyticsCardHeader icon={BarChart3} title="Common keywords" description="Words appearing in requests from this period; counted once per plan, with common English filler words removed." />
       {keywords.length === 0 ? <EmptyState text={t("admin.analytics.noData")} /> : (
         <ol className="mt-5 space-y-3">
           {keywords.map((keyword, index) => (

@@ -1,38 +1,23 @@
-import { AlertTriangle } from "lucide-react"
-import { useTranslation } from "react-i18next"
-import { Badge } from "@/components/ui/badge.tsx"
 import { Button } from "@/components/ui/button.tsx"
-import { ArrowRight } from "lucide-react"
 
-export function ContentGapAlert({ gaps, labels, onReviewRegistry }: { gaps: { key: string; count: number }[]; labels: Record<string, string>; onReviewRegistry?: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="rounded-2xl border border-destructive/25 bg-destructive/[0.04] p-4 sm:p-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-            <AlertTriangle className="size-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">{t("admin.analytics.contentGapsTitle")}</h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("admin.analytics.contentGapsHint")}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {gaps.length === 0 ? (
-            <span className="text-xs text-muted-foreground">{t("admin.analytics.contentGapsEmpty")}</span>
-          ) : gaps.map((gap) => (
-            <Badge key={gap.key} variant="destructive" className="gap-1.5">
-              {labels[gap.key] ?? gap.key}<span>{gap.count}</span>
-            </Badge>
-          ))}
-          {gaps.length > 0 && onReviewRegistry && (
-            <Button size="sm" onClick={onReviewRegistry} className="gap-1">
-              Review source registry <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Button>
-          )}
-        </div>
+const labels: Record<string, string> = { insufficient_evidence: "Evidence gaps", needs_clarification: "Clarifications", unsupported: "Unsupported requests" }
+export function ContentGapAlert({ gaps, statuses, onReviewRegistry }: {
+  gaps: { key: string; count: number }[]
+  statuses: { key: string; count: number }[]
+  onReviewRegistry?: () => void
+}) {
+  return <details className="rounded-xl border bg-card px-4 py-3 text-xs text-muted-foreground">
+    <summary className="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-ring">Research details</summary>
+    <div className="mt-4 space-y-4">
+      <p>Completed research outcomes in this period. These counts are separate from citation coverage.</p>
+      <dl className="flex flex-wrap gap-5">
+        {Object.entries(labels).map(([key, label]) => <div key={key}><dt>{label}</dt><dd className="mt-1 font-semibold text-foreground">{gaps.find(g => g.key === key)?.count ?? 0}</dd></div>)}
+      </dl>
+      <div className="border-t pt-3">
+        <p className="mb-2">Current status of requests submitted in this period, including intake.</p>
+        <dl className="flex flex-wrap gap-5">{["completed", "failed", "cancelled", "queued", "running"].map(key => <div key={key}><dt className="capitalize">{key}</dt><dd className="font-semibold text-foreground">{statuses.find(s => s.key === key)?.count ?? 0}</dd></div>)}</dl>
       </div>
+      {onReviewRegistry && <Button size="sm" variant="outline" onClick={onReviewRegistry}>Review source registry</Button>}
     </div>
-  )
+  </details>
 }

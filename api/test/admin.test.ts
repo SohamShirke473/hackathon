@@ -194,10 +194,13 @@ test("Admin API: analytics endpoint is admin-gated and returns the injected summ
     runOutcomes: [{ key: "graph_updated", count: 2 }],
     contentGaps: [],
     generatedAt: new Date().toISOString(),
+    period: { days: 30, start: "2026-09-01T00:00:00Z", end: "2026-09-30T00:00:00Z", timezone: "Asia/Kolkata", earliestRecord: null },
+    activity: [], citations: { eligible: 0, cited: 0, percent: null },
+    previous: { plans: 0, questions: 0, roadmaps: 0, citationPercent: null }, runStatuses: [],
   };
   const server = createApp({
     adminService: new AdminService(new MemoryAdminStore()),
-    adminAnalytics: async () => summary,
+    adminAnalytics: async (days) => ({ ...summary, period: { ...summary.period, days } }),
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {
@@ -220,4 +223,13 @@ test("Admin API: analytics endpoint is admin-gated and returns the injected summ
   });
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), summary);
+  const headers = { Authorization: `Bearer ${token(adminId)}` };
+  for (const days of ["7", "14", "90"]) {
+    const response = await fetch(`${base}/api/admin/analytics?days=${days}`, { headers });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json() as { period: { days: number } }).period.days, Number(days));
+  }
+  for (const query of ["days=0", "days=999999", "days=abc", "unexpected=1"]) {
+    assert.equal((await fetch(`${base}/api/admin/analytics?${query}`, { headers })).status, 400);
+  }
 });

@@ -61,4 +61,9 @@ export type AdminAnalytics = {
   runOutcomes: AdminOutcomeCount[];
   contentGaps: AdminOutcomeCount[];
   generatedAt: string;
+  period: { days: number | null; start: string; end: string; timezone: string; earliestRecord: string | null };
+  activity: { date: string; label: string; plans: number; questions: number; roadmap: number }[];
+  citations: { eligible: number; cited: number; percent: number | null };
+  previous: { plans: number; questions: number; roadmaps: number; citationPercent: number | null };
+  runStatuses: AdminOutcomeCount[];
 };

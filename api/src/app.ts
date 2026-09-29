@@ -29,7 +29,7 @@ export function createApp(
     owner?: (req: Request) => string;
     adminService?: AdminService;
     adminOwner?: (req: Request) => string;
-    adminAnalytics?: () => Promise<AdminAnalytics>;
+    adminAnalytics?: (days: number) => Promise<AdminAnalytics>;
   } = {},
 ) {
   const env = loadEnv();

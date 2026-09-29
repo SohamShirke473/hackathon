@@ -13,10 +13,10 @@ export const adminKeys = {
   analytics: ["admin", "analytics"] as const,
 };
 
-export function useAdminAnalytics() {
+export function useAdminAnalytics(days = 30) {
   return useQuery({
-    queryKey: adminKeys.analytics,
-    queryFn: () => adminApi.getAnalytics(),
+    queryKey: [...adminKeys.analytics, days],
+    queryFn: () => adminApi.getAnalytics(days),
     refetchOnWindowFocus: false,
   });
 }

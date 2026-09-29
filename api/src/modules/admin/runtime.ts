@@ -45,6 +45,6 @@ function analyticsStore(): AnalyticsStore {
   if (!analyticsStoreInstance) analyticsStoreInstance = new PostgresAnalyticsStore(getDb());
   return analyticsStoreInstance;
 }
-export async function adminAnalytics(): Promise<AdminAnalytics> {
-  return computeAdminAnalytics(await analyticsStore().listActivePlans());
+export async function adminAnalytics(days = 30): Promise<AdminAnalytics> {
+  return computeAdminAnalytics(await analyticsStore().listActivePlans(), days);
 }

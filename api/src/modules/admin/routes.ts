@@ -36,7 +36,7 @@ function page<T>(rows: T[], limit: number, scope: string, key: (row: T) => strin
 export function adminRouter(
   service: () => AdminService,
   admin: (req: Request) => string,
-  analytics: () => Promise<AdminAnalytics>,
+  analytics: (days: number) => Promise<AdminAnalytics>,
 ) {
   const router = Router();
   router.use((req, res, next) => {
@@ -124,8 +124,9 @@ export function adminRouter(
   );
   router.get(
     "/analytics",
-    asyncHandler(async (_req, res) => {
-      res.json(await analytics());
+    asyncHandler(async (req, res) => {
+      const { days } = z.object({ days: z.enum(["7", "14", "30", "90"]).default("30") }).strict().parse(req.query);
+      res.json(await analytics(Number(days)));
     }),
   );
   router.get(

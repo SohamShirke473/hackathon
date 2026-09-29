@@ -8,7 +8,7 @@ export function IntentCard({ intents, labels }: { intents: { key: string; count:
   const max = maxCount(intents.map((i) => i.count))
   return (
     <AnalyticsCard className="p-5">
-      <AnalyticsCardHeader icon={Zap} title="What people do most" description="Recorded run intents across the admin analytics period." />
+      <AnalyticsCardHeader icon={Zap} title="AI requests" description="Requests submitted in this period, including retries, failed and cancelled attempts." />
       {intents.length === 0 ? <p className="mt-5 text-sm text-muted-foreground">{t("admin.analytics.noData")}</p> : (
         <div className="mt-5 space-y-4">
           {intents.map((intent) => (
