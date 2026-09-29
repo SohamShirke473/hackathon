@@ -7,17 +7,15 @@ export function IntentCard({ intents, labels }: { intents: { key: string; count:
   const { t } = useTranslation()
   const max = maxCount(intents.map((i) => i.count))
   return (
-    <AnalyticsCard className="p-5">
+    <AnalyticsCard className="p-4">
       <AnalyticsCardHeader icon={Zap} title="AI requests" description="Requests submitted in this period, including retries, failed and cancelled attempts." />
       {intents.length === 0 ? <p className="mt-5 text-sm text-muted-foreground">{t("admin.analytics.noData")}</p> : (
-        <div className="mt-5 space-y-4">
+        <div className="mt-5 space-y-3">
           {intents.map((intent) => (
-            <div key={intent.key}>
-              <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
-                <span className="font-medium">{labels[intent.key] ?? intent.key}</span>
-                <span className="text-muted-foreground">{intent.count}</span>
-              </div>
-              <ProgressBar value={(intent.count / max) * 100} className="bg-slate-500/80 dark:bg-slate-400/70" />
+            <div key={intent.key} className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_3ch] items-center gap-3 text-[11px]">
+              <span className="leading-snug">{labels[intent.key] ?? intent.key}</span>
+              <ProgressBar value={(intent.count / max) * 100} className="bg-gradient-to-r from-primary to-primary/60" />
+              <span className="text-right tabular-nums text-muted-foreground">{intent.count}</span>
             </div>
           ))}
         </div>

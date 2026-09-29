@@ -1,3 +1,4 @@
+import { useId } from "react"
 import type { LucideIcon } from "lucide-react"
 import { AnalyticsCard } from "./AnalyticsCard.tsx"
 
@@ -28,30 +29,29 @@ export function MetricCard({
   tone?: MetricTone
 }) {
   return (
-    <AnalyticsCard className="p-3.5 sm:p-4">
-      <div className="flex items-start gap-3">
-        <span className={`flex size-9 items-center justify-center rounded-xl ${toneClasses[tone]}`}>
-          <Icon className="size-4" aria-hidden="true" />
+    <AnalyticsCard className="relative flex min-h-28 items-start gap-3 overflow-hidden p-4">
+        <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl border border-current/10 ${toneClasses[tone]}`}>
+          <Icon className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="text-[10px] font-semibold uppercase leading-snug tracking-wide text-muted-foreground">
             {label}
           </p>
-          <div className="mt-1 flex items-end justify-between gap-2">
-            <p className="text-2xl font-bold tracking-tight">{value}</p>
-            <span className="text-right text-[10px] leading-tight text-muted-foreground">
-              {supporting}
-            </span>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[30px] font-bold leading-tight tracking-tight tabular-nums">{value}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{supporting}</p>
+            </div>
+            {sparkline.length > 1 && <Sparkline values={sparkline} tone={tone} />}
           </div>
+          {note && <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">{note}</p>}
         </div>
-        {sparkline.length > 1 && <Sparkline values={sparkline} tone={tone} />}
-      </div>
-      {note && <p className="mt-3 text-[11px] text-muted-foreground">{note}</p>}
     </AnalyticsCard>
   )
 }
 
 function Sparkline({ values, tone }: { values: number[]; tone: MetricTone }) {
+  const gradientId = useId()
   const points = values
   const max = Math.max(...points, 1)
   const min = Math.min(...points)
@@ -67,10 +67,11 @@ function Sparkline({ values, tone }: { values: number[]; tone: MetricTone }) {
   return (
     <svg
       viewBox="0 0 64 28"
-      className={`mt-1 hidden h-8 w-16 shrink-0 sm:block ${toneClasses[tone].split(" ")[1]}`}
+      className={`h-9 w-16 shrink-0 ${toneClasses[tone].split(" ")[1]}`}
       aria-hidden="true"
     >
-      <path d="M0 25H64" stroke="currentColor" strokeOpacity="0.15" />
+      <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".2" /><stop offset="100%" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
+      <path d={`${path} L64 28 L0 28 Z`} fill={`url(#${gradientId})`} />
       <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
   )

@@ -11,10 +11,10 @@ export function ActivityChartCard({ points, earliestRecord }: { points: AdminAna
     { key: "questions" as const, label: "Questions submitted", color: "text-sky-500" },
     { key: "roadmap" as const, label: "Roadmaps generated/revised", color: "text-emerald-600" },
   ]
-  return <AnalyticsCard className="min-w-0 p-5">
+  return <AnalyticsCard className="min-w-0 p-4">
     <AnalyticsCardHeader icon={Activity} title="Daily activity" description="Actual submissions and completed roadmap generations, grouped by India date." />
-    <div className="mt-4 flex flex-wrap gap-4 text-[11px]">{series.map(s => <span key={s.key} className="flex items-center gap-1.5"><i className={`size-2 rounded-full bg-current ${s.color}`} />{s.label}</span>)}</div>
-    <svg viewBox="0 0 600 200" className="mt-4 w-full" role="img" aria-label="Daily counts of plans started, questions submitted and roadmaps generated or revised. Exact values are available in the daily counts table below.">
+    <div className="mt-3 flex flex-wrap justify-end gap-x-3 gap-y-1 text-[10px]">{series.map(s => <span key={s.key} className="flex items-center gap-1.5"><i className={`size-1.5 rounded-full bg-current ${s.color}`} />{s.label}</span>)}</div>
+    <svg viewBox="0 0 600 200" preserveAspectRatio="none" className="mt-2 h-40 w-full" role="img" aria-label="Daily counts of plans started, questions submitted and roadmaps generated or revised. Exact values are available in the daily counts table below.">
       {[0, 0.5, 1].map(fraction => <g key={fraction}>
         <line x1="42" x2="558" y1={y(max * fraction)} y2={y(max * fraction)} stroke="currentColor" opacity=".1" />
         <text x="34" y={y(max * fraction) + 4} textAnchor="end" fontSize="10" fill="currentColor">{Number((max * fraction).toFixed(1))}</text>

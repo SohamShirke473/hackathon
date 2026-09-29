@@ -8,7 +8,7 @@ export function AnalyticsCard({
   className?: string
 }) {
   return (
-    <section className={`rounded-2xl border bg-card shadow-sm ${className}`}>
+    <section className={`min-w-0 rounded-xl border border-border/70 bg-card shadow-[0_1px_3px_rgb(0_0_0/0.025)] ${className}`}>
       {children}
     </section>
   )
@@ -26,15 +26,15 @@ export function AnalyticsCardHeader({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-2.5">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
           <Icon className="size-4" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+          <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
           {description && (
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
               {description}
             </p>
           )}

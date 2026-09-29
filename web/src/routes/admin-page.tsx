@@ -69,16 +69,16 @@ export function AdminPage() {
   const { t } = useTranslation()
   const [activeTab, setActiveTab] = useState("content")
   return (
-    <div className="mx-auto w-full max-w-[1480px] px-4 py-8 sm:px-6 sm:py-10">
+    <div className="mx-auto w-full max-w-[1380px] px-4 py-5 sm:px-6 sm:py-6">
       <header>
         <h1 className="text-3xl font-bold tracking-tight">
           {t("admin.title")}
         </h1>
-        <p className="mt-1 text-base text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           {t("admin.subtitle")}
         </p>
       </header>
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-8">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
         <TabsList>
           <TabsTrigger value="content">{t("admin.tabs.content")}</TabsTrigger>
           <TabsTrigger value="registry">{t("admin.tabs.registry")}</TabsTrigger>
@@ -92,7 +92,7 @@ export function AdminPage() {
         <TabsContent value="registry" className="mt-6">
           <RegistryTab />
         </TabsContent>
-        <TabsContent value="analytics" className="mt-6">
+        <TabsContent value="analytics" className="mt-3">
           <AnalyticsTab onReviewRegistry={() => setActiveTab("registry")} />
         </TabsContent>
       </Tabs>

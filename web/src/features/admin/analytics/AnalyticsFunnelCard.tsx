@@ -1,25 +1,25 @@
 import { Filter } from "lucide-react"
-import { AnalyticsCard, AnalyticsCardHeader, ProgressBar } from "./AnalyticsCard.tsx"
+import { AnalyticsCard, AnalyticsCardHeader } from "./AnalyticsCard.tsx"
 
 export function AnalyticsFunnelCard({ stages, labels }: { stages: { key: string; label: string; count: number }[]; labels: Record<string, string> }) {
   const max = stages[0]?.count || 1
   return (
-    <AnalyticsCard className="p-5">
-      <AnalyticsCardHeader icon={Filter} title="Plan funnel" description="Current progress of plans created in this period. Each stage is a subset of the previous one." />
-      <div className="mt-6 space-y-4">
+    <AnalyticsCard className="p-4">
+      <AnalyticsCardHeader icon={Filter} title="Plan funnel" description="Current progress of this period’s plans, with drop-off at each stage." />
+      <div className="mt-4 space-y-2">
         {stages.map((stage, index) => {
           const previous = stages[index - 1]
           const dropOff = previous ? Math.max(0, previous.count - stage.count) : 0
           return (
-            <div key={stage.key}>
-              <div className="mb-1.5 flex items-center justify-between gap-4 text-xs">
-                <span className="min-w-0 font-medium">{labels[stage.key] ?? stage.label}</span>
-                <span className="shrink-0 text-muted-foreground">
-                  {stage.count}
-                  {index > 0 && dropOff > 0 && <span className="ml-2 text-[10px]" title={`${dropOff} plans have not reached this stage`}>−{dropOff} ({Math.round(dropOff / previous.count * 100)}%)</span>}
-                </span>
+            <div key={stage.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_2ch_2.75rem] items-center gap-2 text-[11px] sm:grid-cols-[9.5rem_minmax(0,1fr)_3ch_3rem]">
+              <span className="min-w-0 leading-snug sm:text-right">{labels[stage.key] ?? stage.label}</span>
+              <div className="h-6 overflow-hidden rounded bg-primary/5" aria-hidden="true">
+                <div className="h-full rounded bg-gradient-to-r from-primary to-primary/65" style={{ width: `${(stage.count / max) * 100}%`, opacity: 1 - index * .11 }} />
               </div>
-              <ProgressBar value={(stage.count / max) * 100} className={index === 0 ? "bg-primary" : "bg-primary/75"} />
+              <span className="text-right font-semibold tabular-nums text-primary">{stage.count}</span>
+              <span className={`border-l pl-2 text-right tabular-nums ${dropOff ? "text-rose-500" : "text-muted-foreground"}`} title={previous ? `${dropOff} plans have not reached this stage` : "First stage"}>
+                {previous?.count ? `↓ ${Math.round(dropOff / previous.count * 100)}%` : "—"}
+              </span>
             </div>
           )
         })}
