@@ -317,7 +317,7 @@ export function documentGroupsFor(
       group,
       items: group.memberNodeIds
         .map((id) => view.nodeById.get(id))
-        .filter((n): n is RequirementNode => n?.kind === "requirement"),
+        .filter((n): n is RequirementNode => n?.kind === "requirement" && n.requirementKind === "document"),
     }))
     .filter((g) => g.items.length > 0)
 }

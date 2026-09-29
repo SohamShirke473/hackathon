@@ -2,12 +2,29 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { computeGraphLayout } from '../src/features/graph/layout/useAutoLayout.ts';
-import { buildPlanView, canCompleteStep, stepStatus } from '../src/features/plans/plan-view.ts';
+import { buildPlanView, canCompleteStep, documentGroupsFor, stepStatus } from '../src/features/plans/plan-view.ts';
 import type { Graph } from '../src/lib/api/types.ts';
 const spec = JSON.parse(await readFile(new URL('../../openapi.json', import.meta.url), 'utf8'));
 const graph: Graph = spec.components.examples.Graph.value;
 const step = graph.nodes.find(n => n.kind === 'step')!;
 const evaluated = graph.evaluation.steps[0];
+
+test('document checklists exclude non-document prerequisites and retain alternative groups', () => {
+  const fixture = structuredClone(graph);
+  const document = graph.nodes.find(n => n.kind === 'requirement' && n.requirementKind === 'document')!;
+  assert.ok(document, 'example must contain a document');
+  fixture.nodes = [step, { ...document, id: 'doc-a' }, { ...document, id: 'doc-b' },
+    { ...document, id: 'precondition', kind: 'requirement', requirementKind: 'prerequisite' }];
+  fixture.requirementGroups = [
+    { id: 'options', targetStepId: step.id, memberNodeIds: ['doc-a', 'doc-b', 'precondition', step.id], mode: 'any', conditionId: null, classification: 'required', evidenceIds: [] },
+    { id: 'prerequisites', targetStepId: step.id, memberNodeIds: ['precondition'], mode: 'all', conditionId: null, evidenceIds: [] },
+  ];
+  const result = documentGroupsFor(fixture, buildPlanView(fixture), step.id);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].items.map(item => item.id), ['doc-a', 'doc-b']);
+  assert.equal(result[0].group.mode, 'any');
+  assert.equal(result[0].group.classification, 'required');
+});
 
 test('completion requires predecessors while source verification stays independent', () => {
   const fixture = structuredClone(graph);

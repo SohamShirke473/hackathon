@@ -10,21 +10,17 @@ import {
   Info,
 } from "lucide-react"
 import { Button } from "@/components/ui/button.tsx"
-import { Checkbox } from "@/components/ui/checkbox.tsx"
-import { Label } from "@/components/ui/label.tsx"
 import { Progress } from "@/components/ui/progress.tsx"
 import type { Graph, Plan, StateOperation } from "@/lib/api/types.ts"
 import { RoadmapGraph } from "@/features/graph/RoadmapGraph.tsx"
 import {
-  GROUP_CLASSIFICATION_LABEL,
   STATUS_LEGEND,
   buildPlanView,
-  documentGroupsFor,
   getNextActionIds,
   stepStatus,
   type PlanView,
 } from "../plan-view.ts"
-import { ChatMarkdown } from "./ChatMarkdown.tsx"
+import { RequiredDocumentsView } from "./RequiredDocumentsView.tsx"
 import { NextActions } from "./NextActions.tsx"
 import { PlanChat } from "./PlanChat.tsx"
 import { StepChecklist } from "./StepChecklist.tsx"
@@ -59,11 +55,13 @@ function PlanWorkspaceContent({
   const view = useMemo(() => buildPlanView(graph), [graph])
   const [mode, setMode] = useState<ViewMode>("map")
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null)
+  const [documentPanelRequest, setDocumentPanelRequest] = useState(0)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatPrompt, setChatPrompt] = useState("")
   const [verifiedTooltipOpen, setVerifiedTooltipOpen] = useState(false)
   const detailsRef = useRef<HTMLElement>(null)
-  const selectStep = useCallback((id: string) => {
+  const selectStep = useCallback((id: string, documents = false) => {
+    setDocumentPanelRequest(request => documents ? request + 1 : 0)
     setSelectedStepId(id)
     if (window.innerWidth < 1024)
       requestAnimationFrame(() =>
@@ -101,7 +99,8 @@ function PlanWorkspaceContent({
 
   const details = selectedStepId ? (
     <StepDetails
-      key={selectedStepId}
+      key={`${selectedStepId}:${documentPanelRequest}`}
+      openDocumentsRequest={documentPanelRequest}
       graph={graph}
       view={view}
       stepId={selectedStepId}
@@ -215,9 +214,9 @@ function PlanWorkspaceContent({
       )}
 
       {/* Roadmap workspace */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className={cn("grid grid-cols-1 items-start gap-4", (mode !== "documents" || selectedStepId) && "lg:grid-cols-[minmax(0,1fr)_380px]")}>
         <section
-          aria-label={mode === "map" ? "Steps map" : "Steps checklist"}
+          aria-label={mode === "map" ? "Steps map" : mode === "documents" ? "Document checklist" : "Steps checklist"}
           className="flex min-w-0 flex-col gap-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -307,8 +306,7 @@ function PlanWorkspaceContent({
             <RequiredDocumentsView
               graph={graph}
               view={view}
-              selectedStepId={selectedStepId}
-              onSelectStep={selectStep}
+              onReviewDocuments={(id) => selectStep(id, true)}
               saving={saving}
               onUpdate={onUpdate}
               onAsk={(issue) => {
@@ -320,13 +318,13 @@ function PlanWorkspaceContent({
         </section>
 
         {/* Right-side step inspector */}
-        <aside
+        {(mode !== "documents" || selectedStepId) && <aside
           ref={detailsRef}
           aria-label={sourceReview ? "Source details" : selectedStepId ? "Step details" : "Next actions"}
           className="min-w-0 scroll-mt-28 rounded-2xl border bg-card p-5 shadow-sm lg:sticky lg:top-4"
         >
           {details ?? nextActions}
-        </aside>
+        </aside>}
       </div>
 
       {/* Secondary notices stay below the roadmap workspace. */}
@@ -391,226 +389,6 @@ const METRIC_STYLES: Record<MetricVariant, string> = {
   done: "text-success",
   verify: "text-warning-foreground",
   ready: "text-primary",
-}
-
-function RequiredDocumentsView({
-  graph,
-  view,
-  selectedStepId,
-  onSelectStep,
-  saving,
-  onUpdate,
-  onAsk,
-}: {
-  graph: Graph
-  view: PlanView
-  selectedStepId: string | null
-  onSelectStep: (id: string) => void
-  saving: boolean
-  onUpdate: (operation: StateOperation) => void
-  onAsk?: (issue: string) => void
-}) {
-  const steps = view.steps
-
-  return (
-    <div className="rounded-2xl border bg-card">
-      <div className="border-b px-5 py-4">
-        <h3 className="text-base font-semibold">
-          Required documents
-        </h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Documents identified for the steps in your roadmap.
-          Select a step to view its checklist.
-        </p>
-      </div>
-
-      <div className="divide-y">
-        {steps.map((step) => {
-          const documentGroups = documentGroupsFor(graph, view, step.id)
-          const documentCount = documentGroups.reduce(
-            (count, group) => count + group.items.length,
-            0
-          )
-
-          const selected = selectedStepId === step.id
-          const evaluated = view.evaluated.get(step.id)
-          const status = stepStatus(evaluated)
-          const number = view.stepNumber.get(step.id)
-
-          return (
-            <button
-              key={step.id}
-              type="button"
-              onClick={() => onSelectStep(step.id)}
-              className={cn(
-                "flex w-full items-center gap-4 px-5 py-4 text-left transition-colors",
-                "hover:bg-muted/40",
-                selected && "bg-primary/5"
-              )}
-            >
-              <span
-                className={cn(
-                  "flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold",
-                  status.solid
-                )}
-              >
-                {String(number ?? "").padStart(2, "0")}
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">
-                  {step.title}
-                </p>
-
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {documentCount > 0
-                    ? `${documentCount} ${documentCount === 1 ? "document" : "documents"
-                    }`
-                    : "No document checklist extracted"}
-                </p>
-              </div>
-
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                  status.badge
-                )}
-              >
-                {status.label}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      {selectedStepId && (
-        <DocumentChecklistPanel
-          graph={graph}
-          view={view}
-          stepId={selectedStepId}
-          saving={saving}
-          onUpdate={onUpdate}
-          onAsk={onAsk}
-        />
-      )}
-    </div>
-  )
-}
-
-function DocumentChecklistPanel({
-  graph,
-  view,
-  stepId,
-  saving,
-  onUpdate,
-  onAsk,
-}: {
-  graph: Graph
-  view: PlanView
-  stepId: string
-  saving: boolean
-  onUpdate: (operation: StateOperation) => void
-  onAsk?: (issue: string) => void
-}) {
-  const documentGroups = documentGroupsFor(graph, view, stepId)
-
-  const noDocuments = graph.evaluation.warnings.find(
-    (w) =>
-      w.code === "NO_DOCUMENTS_REQUIRED" &&
-      w.nodeIds.includes(stepId)
-  )
-
-  if (documentGroups.length === 0) {
-    return (
-      <div className="border-t p-5">
-        <p className="text-sm text-muted-foreground">
-          {noDocuments
-            ? "The cited source says no documents are required for this step."
-            : "A document checklist has not been extracted for this step yet. This does not mean that no documents are needed."}
-        </p>
-
-        {!noDocuments && onAsk && (
-          <Button
-            variant="outline"
-            className="mt-4"
-            onClick={() =>
-              onAsk(
-                "Which documents are required for this step? Please research missing details and cite official sources."
-              )
-            }
-          >
-            Ask about missing documents
-          </Button>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <div className="border-t p-5">
-      <div className="space-y-6">
-        {documentGroups.map(({ group, items }) => (
-          <fieldset key={group.id} className="space-y-2">
-            <legend className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-              {group.classification &&
-                GROUP_CLASSIFICATION_LABEL[group.classification]
-                ? GROUP_CLASSIFICATION_LABEL[group.classification]
-                : group.mode === "any"
-                  ? "Any one of these is enough"
-                  : "You need all of these"}
-            </legend>
-
-            {items.map((item) => {
-              const id = `doc-${stepId}-${item.id}`
-
-              const checked =
-                graph.state.declaredRequirementIds.includes(item.id)
-
-              return (
-                <Label
-                  key={item.id}
-                  htmlFor={id}
-                  className={cn(
-                    "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 font-normal",
-                    checked && "border-success/40 bg-success/5"
-                  )}
-                >
-                  <Checkbox
-                    id={id}
-                    checked={checked}
-                    disabled={saving}
-                    onCheckedChange={(value) =>
-                      onUpdate({
-                        type: "set_requirement_available",
-                        requirementId: item.id,
-                        available: value === true,
-                      })
-                    }
-                    className="mt-0.5"
-                  />
-
-                  <div className="min-w-0">
-                    <span className="block font-medium">
-                      {item.title}
-                    </span>
-
-                    <div className="text-muted-foreground">
-                      <ChatMarkdown text={item.description} />
-                    </div>
-                  </div>
-                </Label>
-              )
-            })}
-          </fieldset>
-        ))}
-
-        <p className="text-xs text-muted-foreground">
-          Ticking a document only records that you have it. It does not
-          verify it.
-        </p>
-      </div>
-    </div>
-  )
 }
 
 function HeaderMetric({
